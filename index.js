@@ -24,6 +24,7 @@ const ai = new GoogleGenAI({
 const aiEnabled = new Set();
 const welcomeChannels = new Map();
 const logChannels = new Map();
+const logsEnabled = new Set();
 const cooldowns = new Map();
 
 const PREFIX = "+";
@@ -63,6 +64,7 @@ client.on("guildMemberAdd", async member => {
 });
 
 function sendLog(guild, title, description) {
+  if (!logsEnabled.has(guild.id)) return;
   const channelId = logChannels.get(guild.id);
   if (!channelId) return;
   const channel = guild.channels.cache.get(channelId);
@@ -186,11 +188,12 @@ client.on("messageCreate", async message => {
       if (!logChannels.has(message.guild.id)) {
         return message.reply({ embeds: [embed("❗ Logs not configured", "First set a channel with `+logs #channel`.")] });
       }
+      logsEnabled.add(message.guild.id);
       return message.reply({ embeds: [embed("✅ Server logs enabled", "Log channel: <#" + logChannels.get(message.guild.id) + ">")] });
     }
 
     if (args[1] === "off") {
-      logChannels.delete(message.guild.id);
+      logsEnabled.delete(message.guild.id);
       return message.reply({ embeds: [embed("🔕 Server logs disabled", "Logging has been turned off.")] });
     }
 
