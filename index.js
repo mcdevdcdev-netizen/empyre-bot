@@ -23,6 +23,7 @@ const {
 const play = require("play-dl");
 
 const { GoogleGenAI } = require("@google/genai");
+const reconnectTimers = new Map();
 
 const client = new Client({
   intents: [
@@ -78,6 +79,67 @@ async function playNext(guildId, textChannel) {
     console.error("Music stream error:", error);
     textChannel.send({ embeds: [embed("Music playback failed", "I couldn't stream this track. Try another song.")] }).catch(() => {});
     playNext(guildId, textChannel);
+  }
+}
+
+
+async function connectAfkVoice(guild, channelId) {
+  if (!afkVoice24x7.has(guild.id)) return;
+  const channel = guild.channels.cache.get(channelId);
+  if (!channel || !channel.isVoiceBased() || !channel.joinable) {
+    console.error("AFK voice reconnect skipped: channel unavailable or Connect permission missing.");
+    return;
+  }
+
+  const current = getVoiceConnection(guild.id);
+  if (current && current.joinConfig.channelId === channelId &&
+      current.state.status !== VoiceConnectionStatus.Destroyed) return;
+  if (current) current.destroy();
+
+  const connection = joinVoiceChannel({
+    channelId,
+    guildId: guild.id,
+    adapterCreator: guild.voiceAdapterCreator,
+    selfDeaf: true,
+    selfMute: true
+  });
+
+  connection.on(VoiceConnectionStatus.Disconnected, () => {
+    if (!afkVoice24x7.has(guild.id)) {
+      connection.destroy();
+      return;
+    }
+    connection.destroy();
+    if (reconnectTimers.has(guild.id)) return;
+    const timer = setTimeout(async () => {
+      reconnectTimers.delete(guild.id);
+      if (!afkVoice24x7.has(guild.id)) return;
+      try {
+        await connectAfkVoice(guild, afkVoiceChannels.get(guild.id));
+      } catch (error) {
+        console.error("AFK voice reconnect failed:", error);
+      }
+    }, 5000);
+    reconnectTimers.set(guild.id, timer);
+  });
+
+  try {
+    await entersState(connection, VoiceConnectionStatus.Ready, 20000);
+  } catch (error) {
+    connection.destroy();
+    if (afkVoice24x7.has(guild.id) && !reconnectTimers.has(guild.id)) {
+      const timer = setTimeout(async () => {
+        reconnectTimers.delete(guild.id);
+        if (!afkVoice24x7.has(guild.id)) return;
+        try {
+          await connectAfkVoice(guild, afkVoiceChannels.get(guild.id));
+        } catch (retryError) {
+          console.error("AFK voice retry failed:", retryError);
+        }
+      }, 10000);
+      reconnectTimers.set(guild.id, timer);
+    }
+    throw error;
   }
 }
 
@@ -452,22 +514,27 @@ client.on("messageCreate", async message => {
     if (args[2] === "off") {
       afkVoice24x7.delete(message.guild.id);
       afkVoiceChannels.delete(message.guild.id);
+      const timer = reconnectTimers.get(message.guild.id);
+      if (timer) clearTimeout(timer);
+      reconnectTimers.delete(message.guild.id);
       const connection = getVoiceConnection(message.guild.id);
       if (connection) connection.destroy();
-      return message.reply({ embeds: [embed("🔕 Voice AFK disabled", "Eᴍᴘʏʀᴇ Bot has left the voice channel.")] });
+      return message.reply({ embeds: [embed("<:statusdown:1581998344547336264> Voice AFK disabled", "Eᴍᴘʏʀᴇ Bot has left the voice channel and automatic reconnect is off.")] });
     }
 
     if (args[2] === "on") {
       const channel = message.mentions.channels.first()
         || message.guild.channels.cache.find(c => c.isVoiceBased() && c.name.toLowerCase() === args.slice(3).join("-").replace(/^#/, "").toLowerCase());
       if (!channel || !channel.isVoiceBased()) {
-        return message.reply({ embeds: [embed("Voice channel required", "Use `+vc afk on #Voice-Channel` and mention a voice channel.")] });
+        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Voice channel required", "Use `+vc afk on #Voice-Channel` and mention a voice channel.")] });
       }
       if (!channel.joinable) {
-        return message.reply({ embeds: [embed("Cannot join channel", "I need **Connect** permission in that voice channel.")] });
+        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Cannot join channel", "I need **Connect** permission in that voice channel.")] });
       }
       afkVoiceChannels.set(message.guild.id, channel.id);
       try {
+        const old = getVoiceConnection(message.guild.id);
+        if (old) old.destroy();
         const connection = joinVoiceChannel({
           channelId: channel.id,
           guildId: message.guild.id,
@@ -475,37 +542,26 @@ client.on("messageCreate", async message => {
           selfDeaf: true,
           selfMute: true
         });
-        connection.on(VoiceConnectionStatus.Disconnected, async () => {
-          try {
-            await Promise.race([
-              entersState(connection, VoiceConnectionStatus.Signalling, 5000),
-              entersState(connection, VoiceConnectionStatus.Connecting, 5000)
-            ]);
-          } catch {
-            if (afkVoice24x7.has(message.guild.id)) {
-              connection.destroy();
-              setTimeout(() => {
-                const current = message.guild.channels.cache.get(afkVoiceChannels.get(message.guild.id));
-                if (current && current.isVoiceBased() && current.joinable) {
-                  joinVoiceChannel({
-                    channelId: current.id,
-                    guildId: message.guild.id,
-                    adapterCreator: message.guild.voiceAdapterCreator,
-                    selfDeaf: true,
-                    selfMute: true
-                  });
-                }
-              }, 3000);
-            } else {
-              connection.destroy();
-            }
+        connection.on(VoiceConnectionStatus.Disconnected, () => {
+          if (!afkVoice24x7.has(message.guild.id)) {
+            connection.destroy();
+            return;
           }
+          connection.destroy();
+          if (reconnectTimers.has(message.guild.id)) return;
+          const timer = setTimeout(async () => {
+            reconnectTimers.delete(message.guild.id);
+            if (!afkVoice24x7.has(message.guild.id)) return;
+            try { await connectAfkVoice(message.guild, channel.id); }
+            catch (error) { console.error("AFK voice reconnect failed:", error); }
+          }, 5000);
+          reconnectTimers.set(message.guild.id, timer);
         });
         await entersState(connection, VoiceConnectionStatus.Ready, 20000);
-        return message.reply({ embeds: [embed("🔊 Voice AFK connected", "Joined " + channel + ". Use `+vc afk 24/7` to enable automatic reconnects.")] });
+        return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Voice AFK connected", "Joined " + channel + ". Now use `+vc afk 24/7` to keep reconnecting if disconnected.")] });
       } catch (error) {
         console.error("Voice connection error:", error);
-        return message.reply({ embeds: [embed("Voice connection failed", "Check my **Connect** permission and try again.")] });
+        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Voice connection failed", "Check my **Connect** permission and try again.")] });
       }
     }
 
@@ -513,10 +569,16 @@ client.on("messageCreate", async message => {
       const channelId = afkVoiceChannels.get(message.guild.id);
       const channel = channelId && message.guild.channels.cache.get(channelId);
       if (!channel || !channel.isVoiceBased()) {
-        return message.reply({ embeds: [embed("Set a voice channel first", "Use `+vc afk on #Voice-Channel` first.")] });
+        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Set a voice channel first", "Use `+vc afk on #Voice-Channel` first.")] });
       }
       afkVoice24x7.add(message.guild.id);
-      return message.reply({ embeds: [embed("♾️ Voice AFK 24/7 enabled", "I will attempt to reconnect to " + channel + " after voice disconnects while the bot process is online.")] });
+      try {
+        await connectAfkVoice(message.guild, channel.id);
+        return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Voice AFK 24/7 enabled", "Connected to " + channel + ". I will automatically reconnect after voice disconnects while the bot process is running.")] });
+      } catch (error) {
+        console.error("Could not enable 24/7 voice:", error);
+        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Voice reconnect setup failed", "Check the bot's **Connect** permission and try again.")] });
+      }
     }
 
     return message.reply({ embeds: [embed("Voice AFK", "Use `+vc afk on #voice-channel`, `+vc afk 24/7`, or `+vc afk off`.")] });
