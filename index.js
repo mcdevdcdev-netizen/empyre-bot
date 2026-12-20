@@ -164,31 +164,41 @@ client.on("messageCreate", async message => {
   }
 
   if (command === "+help") {
-    return message.reply({
-      embeds: [
-        embed(
-          "Eᴍᴘʏʀᴇ Bot Commands",
-          [
-            "`+help` — Show commands",
-            "`+ping` — Check bot latency",
-            "`+ai on` — Enable AI (admin)",
-            "`+ai off` — Disable AI (admin)",
-            "`+clear 10` — Delete messages (manage messages)",
-            "`+welcome on` — Set this channel as welcome channel",
-            "`+welcome off` — Disable welcome messages",
-            "`+logs #channel` — Set the log channel",
-            "`+logs on` — Enable server logs",
-            "`+logs off` — Disable server logs",
-            "`+vc afk on #channel` — Join a voice channel",
-            "`+vc afk 24/7` — Auto-reconnect after disconnects",
-            "`+vc afk off` — Leave voice channel",
-            "`+music play song name` — Play music in your voice channel",
-            "`+music stop` — Stop music and clear the queue",
-            "`+music bal [0-100]` — View or set music volume (default 60%)"
-          ].join("\n")
-        )
-      ]
-    });
+    const helpEmbed = new EmbedBuilder()
+      .setColor(0x5865F2)
+      .setTitle("<:discord:1581994416183181372> Eᴍᴘʏʀᴇ Bot • Command List")
+      .setDescription(
+        "<a:18:1581298552519270440> **General**\n" +
+        "`+help` — Show all commands\n" +
+        "`+ping` — Check bot latency\n\n" +
+        "<:ms_tick:1581299667256484012> **AI Chat**\n" +
+        "`+ai on` — Enable AI chat (Administrator)\n" +
+        "`+ai off` — Disable AI chat (Administrator)\n\n" +
+        "👋 **Welcome System**\n" +
+        "`+welcome on` — Set this channel for welcome messages (Manage Server)\n" +
+        "`+welcome off` — Disable welcome messages (Manage Server)\n\n" +
+        "📋 **Logs System**\n" +
+        "`+logs #channel` — Set the log channel (Manage Server)\n" +
+        "`+logs on` — Enable server logs (Manage Server)\n" +
+        "`+logs off` — Disable server logs (Manage Server)\n" +
+        "Logs include command use, message edits/deletes, member joins/leaves and bans.\n\n" +
+        "🛡️ **Moderation**\n" +
+        "`+clear 1-100` — Delete 1 to 100 messages (Manage Messages)\n\n" +
+        "🔊 **Voice AFK**\n" +
+        "`+vc afk on #voice-channel` — Join a voice channel (Move Members)\n" +
+        "`+vc afk 24/7` — Reconnect after disconnects while bot is online\n" +
+        "`+vc afk off` — Leave voice channel and disable reconnect\n\n" +
+        "🎵 **Music**\n" +
+        "`+music play song name` — Play a song in your voice channel\n" +
+        "`+music stop` — Stop playback and clear queue\n" +
+        "`+music bal` — Show current volume\n" +
+        "`+music bal 0-100` — Set volume (default 60%, max 100%)\n\n" +
+        "💎 **Support Server**\n" +
+        "[Join Eᴍᴘʏʀᴇ Support Server](https://discord.gg/GXZwVcZQ3c)"
+      )
+      .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Use +help to view commands" })
+      .setTimestamp();
+    return message.reply({ embeds: [helpEmbed] });
   }
 
   if (command === "+ping") {
