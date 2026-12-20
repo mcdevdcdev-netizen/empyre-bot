@@ -171,7 +171,7 @@ client.on("messageCreate", async message => {
     const supportUrl = "https://discord.gg/GXZwVcZQ3c";
     const categories = [
       {
-        name: "🏠 Getting started",
+        name: "Getting started",
         description: "Help, navigation and bot information",
         emoji: "<:sm_thumbsup:1581299129219285133>",
         commands: [
@@ -180,7 +180,7 @@ client.on("messageCreate", async message => {
         ]
       },
       {
-        name: "🤖 AI Chat",
+        name: "AI Chat",
         description: "Control the server AI chat system",
         emoji: "<:amethyst:1581300245575372811>",
         commands: [
@@ -189,7 +189,7 @@ client.on("messageCreate", async message => {
         ]
       },
       {
-        name: "⚙️ Server management",
+        name: "Server management",
         description: "Welcome messages and server audit logs",
         emoji: "<a:config:1581298831260254241>",
         commands: [
@@ -201,7 +201,7 @@ client.on("messageCreate", async message => {
         ]
       },
       {
-        name: "🛡️ Moderation",
+        name: "Moderation",
         description: "Manage messages and keep chat clean",
         emoji: "<:green_check:1581300414131867779>",
         commands: [
@@ -209,7 +209,7 @@ client.on("messageCreate", async message => {
         ]
       },
       {
-        name: "🎮 Voice & Music",
+        name: "Voice & Music",
         description: "Voice AFK and music playback",
         emoji: "<a:minecreft:1581298392271691919>",
         commands: [
@@ -265,18 +265,18 @@ client.on("messageCreate", async message => {
         .setCustomId("empyre_help_category")
         .setPlaceholder("Choose a command category")
         .addOptions(
-          { label: "🏠 Getting started", value: "0", description: "Help and bot information" },
-          { label: "🤖 AI Chat", value: "1", description: "AI chat controls" },
-          { label: "⚙️ Server management", value: "2", description: "Welcome and logs" },
-          { label: "🛡️ Moderation", value: "3", description: "Message moderation" },
-          { label: "🎮 Voice & Music", value: "4", description: "Voice and music commands" }
+          { label: "Getting started", value: "0", description: "Help and bot information", emoji: { id: "1581299129219285133", name: "sm_thumbsup" } },
+          { label: "AI Chat", value: "1", description: "AI chat controls", emoji: { id: "1581300245575372811", name: "amethyst" } },
+          { label: "Server management", value: "2", description: "Welcome and logs", emoji: { id: "1581298831260254241", name: "config", animated: true } },
+          { label: "Moderation", value: "3", description: "Message moderation", emoji: { id: "1581300414131867779", name: "green_check" } },
+          { label: "Voice & Music", value: "4", description: "Voice and music commands", emoji: { id: "1581298392271691919", name: "minecreft", animated: true } }
         );
       const nav = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId("empyre_help_back").setLabel("Back").setEmoji("◀️").setStyle(ButtonStyle.Secondary).setDisabled(index <= -1),
-        new ButtonBuilder().setCustomId("empyre_help_home").setLabel("Home").setEmoji("🏠").setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId("empyre_help_next").setLabel("Next").setEmoji("▶️").setStyle(ButtonStyle.Primary).setDisabled(index >= categories.length - 1),
-        new ButtonBuilder().setCustomId("empyre_help_refresh").setLabel("Refresh").setEmoji("🔄").setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId("empyre_help_close").setLabel("Close").setEmoji("❌").setStyle(ButtonStyle.Danger)
+        new ButtonBuilder().setCustomId("empyre_help_back").setLabel("Back").setEmoji({ id: "1581299095882961006", name: "sm_thumbsdown" }).setStyle(ButtonStyle.Secondary).setDisabled(index <= -1),
+        new ButtonBuilder().setCustomId("empyre_help_home").setLabel("Home").setEmoji({ id: "1581299129219285133", name: "sm_thumbsup" }).setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId("empyre_help_next").setLabel("Next").setEmoji({ id: "1581299164925665381", name: "1stplace" }).setStyle(ButtonStyle.Primary).setDisabled(index >= categories.length - 1),
+        new ButtonBuilder().setCustomId("empyre_help_refresh").setLabel("Refresh").setEmoji({ id: "1581298354539733153", name: "ms_statusup" }).setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId("empyre_help_close").setLabel("Close").setEmoji({ id: "1581998344547336264", name: "statusdown" }).setStyle(ButtonStyle.Danger)
       );
       const support = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setLabel("Support Server").setEmoji("<:vm_announce:1581298965343899698>").setStyle(ButtonStyle.Link).setURL(supportUrl)
