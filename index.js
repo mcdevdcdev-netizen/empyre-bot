@@ -1,4 +1,3 @@
-
 const {
   Client,
   GatewayIntentBits,
@@ -84,7 +83,20 @@ client.on("messageCreate", async message => {
   }
 
   if (command === "+ping") {
-    return message.reply(`Pong! ${client.ws.ping}ms`);
+    const latency = client.ws.ping;
+    return message.reply({
+      embeds: [
+        new EmbedBuilder()
+          .setColor(0x5865F2)
+          .setTitle("<:discord:1581994416183181372> Eᴍᴘʏʀᴇ Bot • Pong!")
+          .setDescription(
+            "<a:18:1581298552519270440> **Connection:** Online\n" +
+            "<:ms_tick:1581299667256484012> **WebSocket latency:** `" + latency + "ms`"
+          )
+          .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • System Status" })
+          .setTimestamp()
+      ]
+    });
   }
 
   if (command === "+ai") {
