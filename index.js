@@ -305,13 +305,10 @@ client.on("messageCreate", async message => {
       },
       {
         name: "Voice & Music",
-        description: "Voice AFK and music playback",
+        description: "YouTube music playback",
         emoji: "<a:minecreft:1581298392271691919>",
         commands: [
-          ["!vc afk on #voice-channel", "Join a voice channel. Move Members required."],
-          ["!vc afk 24/7", "Reconnect after disconnects while the bot process is online."],
-          ["!vc afk off", "Leave the voice channel and disable auto-reconnect."],
-          ["!music play <song/Spotify URL>", "Play a song or Spotify track, album or playlist."],
+          ["!music play <song or YouTube URL>", "Search YouTube and play a video in your voice channel."],
           ["!music pause / resume / skip / stop", "Control playback."],
           ["!music queue / nowplaying / shuffle", "View and manage the queue."],
           ["!music loop off|track|queue", "Set loop mode."],
