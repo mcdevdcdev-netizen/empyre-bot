@@ -71,37 +71,43 @@ function ticketEmbed(title, description) {
 
 
 const DEFAULT_MUSIC_VOLUME = 60;
-const PREFIX = "!";
-
-async function playNext(guildId, textChannel) {
-  const queue = musicQueues.get(guildId);
-  const player = musicPlayers.get(guildId);
-  if (!queue || !player) return;
-  const track = queue.shift();
-  if (!track) {
-    textChannel.send({ embeds: [embed("🎵 Music queue finished", "No more songs are queued.")] }).catch(() => {});
-    return;
-  }
-
-  try {
-    const stream = await play.stream(track.url, { quality: 2 });
-    const volume = (musicVolumes.get(guildId) ?? DEFAULT_MUSIC_VOLUME) / 100;
-    const resource = createAudioResource(stream.stream, {
-      inputType: stream.type,
-      inlineVolume: true
-    });
-    resource.volume.setVolume(volume);
-    player.play(resource);
-    textChannel.send({
-      embeds: [embed("🎶 Now playing", "**" + track.title + "**\nRequested by " + track.requester)]
-    }).catch(() => {});
-  } catch (error) {
-    console.error("Music stream error:", error);
-    textChannel.send({ embeds: [embed("Music playback failed", "I couldn't stream this track. Try another song.")] }).catch(() => {});
-    playNext(guildId, textChannel);
-  }
+const spotifyCache = { token: null, expiry: 0 };
+const musicCurrent = new Map();
+const musicLoop = new Map();
+const musicTextChannels = new Map();
+async function spotifyToken() {
+  if (spotifyCache.token && spotifyCache.expiry > Date.now() + 60000) return spotifyCache.token;
+  const id = process.env.SPOTIFY_CLIENT_ID, secret = process.env.SPOTIFY_CLIENT_SECRET;
+  if (!id || !secret) throw new Error("SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET are missing in Railway Variables.");
+  const auth = Buffer.from(id + ":" + secret).toString("base64");
+  const r = await fetch("https://accounts.spotify.com/api/token", { method:"POST", headers:{Authorization:"Basic "+auth,"Content-Type":"application/x-www-form-urlencoded"}, body:"grant_type=client_credentials" });
+  if (!r.ok) throw new Error("Spotify auth failed: "+r.status);
+  const d = await r.json(); spotifyCache.token=d.access_token; spotifyCache.expiry=Date.now()+(d.expires_in||3600)*1000; return d.access_token;
 }
-
+async function resolveTracks(query) {
+  const m = query.match(/open\.spotify\.com\/(track|album|playlist)\/([A-Za-z0-9]+)/i);
+  let searches = [];
+  if (m) {
+    const token = await spotifyToken(), headers = {Authorization:"Bearer "+token};
+    let items = [];
+    if (m[1] === "track") { const r=await fetch("https://api.spotify.com/v1/tracks/"+m[2],{headers}); if(!r.ok) throw new Error("Spotify track lookup failed"); items=[await r.json()]; }
+    else if (m[1] === "album") { const r=await fetch("https://api.spotify.com/v1/albums/"+m[2]+"/tracks?limit=50",{headers}); if(!r.ok) throw new Error("Spotify album lookup failed"); items=(await r.json()).items||[]; }
+    else { const r=await fetch("https://api.spotify.com/v1/playlists/"+m[2]+"/tracks?limit=100",{headers}); if(!r.ok) throw new Error("Spotify playlist lookup failed"); items=((await r.json()).items||[]).map(x=>x.track).filter(Boolean); }
+    searches=items.filter(t=>t?.name&&t.artists?.length).slice(0,50).map(t=>({title:t.name+" — "+t.artists.map(a=>a.name).join(", "),query:t.name+" "+t.artists.map(a=>a.name).join(" ")+" official audio"}));
+  } else searches=[{title:query,query}];
+  const out=[];
+  for(const item of searches){const found=await play.search(item.query,{limit:1});if(found?.[0]?.url)out.push({title:item.title,url:found[0].url});}
+  return out;
+}
+async function playNext(guildId, channel) {
+  const q=musicQueues.get(guildId)||[], p=musicPlayers.get(guildId); if(!p)return;
+  let track=q.shift();
+  if(!track){musicCurrent.delete(guildId);channel?.send({embeds:[embed("<:ms_statusup:1581298354539733153> Queue finished","No more tracks queued.")] }).catch(()=>{});return;}
+  if(musicLoop.get(guildId)==="queue")q.push(track);
+  musicCurrent.set(guildId,track);
+  try {const st=await play.stream(track.url,{quality:2});const res=createAudioResource(st.stream,{inputType:st.type,inlineVolume:true});res.volume.setVolume((musicVolumes.get(guildId)??DEFAULT_MUSIC_VOLUME)/100);p.play(res);channel?.send({embeds:[embed("<a:minecreft:1581298392271691919> Now playing","**"+track.title+"**\nRequested by "+track.requester)]}).catch(()=>{});}
+  catch(e){console.error("Music stream error:",e);playNext(guildId,channel);}
+}
 
 async function connectAfkVoice(guild, channelId) {
   if (!afkVoice24x7.has(guild.id)) return;
@@ -370,10 +376,11 @@ client.on("messageCreate", async message => {
           ["!vc afk on #voice-channel", "Join a voice channel. Move Members required."],
           ["!vc afk 24/7", "Reconnect after disconnects while the bot process is online."],
           ["!vc afk off", "Leave the voice channel and disable auto-reconnect."],
-          ["!music play song name", "Play a song in your current voice channel."],
-          ["!music stop", "Stop playback and clear the music queue."],
-          ["!music bal", "Show the current music volume."],
-          ["!music bal 0-100", "Set music volume. Default is 60%; maximum is 100%."]
+          ["!music play <song/Spotify URL>", "Play a song or Spotify track, album or playlist."],
+          ["!music pause / resume / skip / stop", "Control playback."],
+          ["!music queue / nowplaying / shuffle", "View and manage the queue."],
+          ["!music loop off|track|queue", "Set loop mode."],
+          ["!music volume 0-100", "Set playback volume."]
         ]
       }
     ];
@@ -652,105 +659,31 @@ client.on("messageCreate", async message => {
             return;
           }
           connection.destroy();
-          if (reconnectTimers.has(message.guild.id)) return;
-          const timer = setTimeout(async () => {
-            reconnectTimers.delete(message.guild.id);
-            if (!afkVoice24x7.has(message.guild.id)) return;
-            try { await connectAfkVoice(message.guild, channel.id); }
-            catch (error) { console.error("AFK voice reconnect failed:", error); }
-          }, 5000);
-          reconnectTimers.set(message.guild.id, timer);
-        });
-        await entersState(connection, VoiceConnectionStatus.Ready, 20000);
-        return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Voice AFK connected", "Joined " + channel + ". Now use `!vc afk 24/7` to keep reconnecting if disconnected.")] });
-      } catch (error) {
-        console.error("Voice connection error:", error);
-        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Voice connection failed", "Check my **Connect** permission and try again.")] });
-      }
+          if (reconnectTimers.has(message.guild  if (command === "!music") {
+    const sub=(args[1]||"help").toLowerCase(), gid=message.guild.id, player=musicPlayers.get(gid), voice=message.member.voice.channel;
+    if(sub==="play"){
+      const query=args.slice(2).join(" ").trim();
+      if(!query)return message.reply({embeds:[embed("Music","Use !music play <song or Spotify URL>.")]});
+      if(!voice)return message.reply({embeds:[embed("Join voice first","Join a voice channel before playing.")]});
+      try{
+        const tracks=await resolveTracks(query);if(!tracks.length)return message.reply({embeds:[embed("No results","No playable tracks found.")]});
+        let conn=getVoiceConnection(gid);if(!conn||conn.joinConfig.channelId!==voice.id){if(conn)conn.destroy();conn=joinVoiceChannel({channelId:voice.id,guildId:gid,adapterCreator:message.guild.voiceAdapterCreator,selfDeaf:false,selfMute:false});await entersState(conn,VoiceConnectionStatus.Ready,20000);}
+        let p=musicPlayers.get(gid);if(!p){p=createAudioPlayer({behaviors:{noSubscriber:NoSubscriberBehavior.Pause}});p.on(AudioPlayerStatus.Idle,()=>{if(musicLoop.get(gid)==="track"&&musicCurrent.has(gid))musicQueues.set(gid,[musicCurrent.get(gid),...(musicQueues.get(gid)||[])]);playNext(gid,musicTextChannels.get(gid));});p.on("error",e=>{console.error(e);playNext(gid,musicTextChannels.get(gid));});musicPlayers.set(gid,p);}conn.subscribe(p);musicTextChannels.set(gid,message.channel);
+        musicQueues.set(gid,[...(musicQueues.get(gid)||[]),...tracks.map(t=>({...t,requester:message.author.tag}))]);if(p.state.status===AudioPlayerStatus.Idle)await playNext(gid,message.channel);
+        return message.reply({embeds:[embed("<:green_check:1581300414131867779> Added to queue",tracks.length+" track(s) added.")]});
+      }catch(e){console.error(e);return message.reply({embeds:[embed("Music error",e.message.includes("SPOTIFY_CLIENT")?"Add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in Railway Variables.":"Could not load the song or Spotify link.")]});}
     }
-
-    if (args[2] === "24/7") {
-      const channelId = afkVoiceChannels.get(message.guild.id);
-      const channel = channelId && message.guild.channels.cache.get(channelId);
-      if (!channel || !channel.isVoiceBased()) {
-        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Set a voice channel first", "Use `!vc afk on #Voice-Channel` first.")] });
-      }
-      afkVoice24x7.add(message.guild.id);
-      try {
-        await connectAfkVoice(message.guild, channel.id);
-        return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Voice AFK 24/7 enabled", "Connected to " + channel + ". I will automatically reconnect after voice disconnects while the bot process is running.")] });
-      } catch (error) {
-        console.error("Could not enable 24/7 voice:", error);
-        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Voice reconnect setup failed", "Check the bot's **Connect** permission and try again.")] });
-      }
-    }
-
-    return message.reply({ embeds: [embed("Voice AFK", "Use `!vc afk on #voice-channel`, `!vc afk 24/7`, or `!vc afk off`.")] });
-  }
-
-
-  if (command === "!music") {
-    const subcommand = (args[1] || "").toLowerCase();
-    const voiceChannel = message.member.voice.channel;
-
-    if (subcommand === "play") {
-      const query = args.slice(2).join(" ").trim();
-      if (!query) {
-        return message.reply({ embeds: [embed("🎵 Music", "Use `!music play song name`.")] });
-      }
-      if (!voiceChannel) {
-        return message.reply({ embeds: [embed("🔊 Join a voice channel", "Join a voice channel first, then use `!music play song name`.")] });
-      }
-      if (!voiceChannel.joinable || !voiceChannel.speakable) {
-        return message.reply({ embeds: [embed("Voice permission missing", "I need **Connect** and **Speak** permissions in that channel.")] });
-      }
-
-      try {
-        const results = await play.search(query, { limit: 1 });
-        const track = results && results[0];
-        if (!track || !track.url) {
-          return message.reply({ embeds: [embed("No results found", "Try a different song name.")] });
-        }
-
-        let connection = getVoiceConnection(message.guild.id);
-        if (!connection || connection.joinConfig.channelId !== voiceChannel.id) {
-          if (connection) connection.destroy();
-          connection = joinVoiceChannel({
-            channelId: voiceChannel.id,
-            guildId: message.guild.id,
-            adapterCreator: message.guild.voiceAdapterCreator,
-            selfDeaf: false,
-            selfMute: false
-          });
-          await entersState(connection, VoiceConnectionStatus.Ready, 20000);
-        }
-
-        let player = musicPlayers.get(message.guild.id);
-        if (!player) {
-          player = createAudioPlayer({
-            behaviors: { noSubscriber: NoSubscriberBehavior.Pause }
-          });
-          player.on(AudioPlayerStatus.Idle, () => {
-            playNext(message.guild.id, message.channel);
-          });
-          player.on("error", error => {
-            console.error("Music player error:", error);
-            playNext(message.guild.id, message.channel);
-          });
-          musicPlayers.set(message.guild.id, player);
-          connection.subscribe(player);
-        } else {
-          connection.subscribe(player);
-        }
-
-        if (!musicQueues.has(message.guild.id)) musicQueues.set(message.guild.id, []);
-        musicQueues.get(message.guild.id).push({
-          title: track.title || query,
-          url: track.url,
-          requester: message.author.tag
-        });
-
-        if (player.state.status === AudioPlayerStatus.Idle && musicQueues.get(message.guild.id).length === 1) {
+    if(sub==="pause"){if(!player?.pause())return message.reply({embeds:[embed("Nothing playing","Nothing to pause.")]});return message.reply({embeds:[embed("Paused","Use !music resume.")]});}
+    if(sub==="resume"){if(!player?.unpause())return message.reply({embeds:[embed("Nothing paused","Nothing to resume.")]});return message.reply({embeds:[embed("Resumed","Playback resumed.")]});}
+    if(sub==="skip"){if(!player||player.state.status===AudioPlayerStatus.Idle)return message.reply({embeds:[embed("Nothing playing","Nothing to skip.")]});player.stop(true);return message.reply({embeds:[embed("Skipped","Moving to next track.")]});}
+    if(sub==="stop"){player?.stop(true);musicQueues.set(gid,[]);musicCurrent.delete(gid);musicLoop.delete(gid);getVoiceConnection(gid)?.destroy();return message.reply({embeds:[embed("Stopped","Playback stopped and queue cleared.")]});}
+    if(sub==="queue"){const q=musicQueues.get(gid)||[];return message.reply({embeds:[embed("Music queue",[(musicCurrent.get(gid)?.title||"Nothing playing"),...q.slice(0,15).map((t,i)=>(i+1)+". "+t.title)].join("\n").slice(0,3900))]});}
+    if(sub==="nowplaying"||sub==="np")return message.reply({embeds:[embed("Now playing",musicCurrent.get(gid)?.title||"Nothing is playing.")]});
+    if(sub==="shuffle"){const q=musicQueues.get(gid)||[];for(let i=q.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[q[i],q[j]]=[q[j],q[i]];}return message.reply({embeds:[embed("Queue shuffled","Shuffled "+q.length+" tracks.")]});}
+    if(sub==="loop"){const mode=(args[2]||"off").toLowerCase();if(!["off","track","queue"].includes(mode))return message.reply({embeds:[embed("Loop","Use !music loop off|track|queue.")]});musicLoop.set(gid,mode);return message.reply({embeds:[embed("Loop updated","Mode: "+mode)]});}
+    if(sub==="volume"||sub==="bal"){if(!args[2])return message.reply({embeds:[embed("Volume","Current volume: "+(musicVolumes.get(gid)??DEFAULT_MUSIC_VOLUME)+"%.")]});const v=Number(args[2]);if(!Number.isInteger(v)||v<0||v>100)return message.reply({embeds:[embed("Invalid volume","Choose 0 to 100.")]});musicVolumes.set(gid,v);if(player?.state.resource?.volume)player.state.resource.volume.setVolume(v/100);return message.reply({embeds:[embed("Volume updated",v+"%")]});}
+    return message.reply({embeds:[embed("Eᴍᴘʏʀᴇ Music","!music play <song/Spotify URL>\n!music pause / resume / skip / stop\n!music queue / nowplaying / shuffle\n!music loop off|track|queue\n!music volume 0-100")]});
+  }eues.get(message.guild.id).length === 1) {
           await playNext(message.guild.id, message.channel);
         } else {
           return message.reply({ embeds: [embed("➕ Added to queue", "**" + (track.title || query) + "**")] });
@@ -939,7 +872,7 @@ client.on("interactionCreate", async interaction => {
       "`!clear 1-100` — Delete messages\n\n" +
       "<a:minecreft:1581298392271691919> **VOICE & MUSIC**\n" +
       "`!vc afk on #channel` — Join voice\n`!vc afk 24/7` — Enable reconnect\n`!vc afk off` — Leave voice\n" +
-      "`!music play song` — Play music\n`!music stop` — Stop music\n`!music bal [0-100]` — Set volume\n\n" +
+      "`!music play <song/Spotify URL>` — Play music\n`!music pause` / `!music resume` / `!music skip` / `!music stop`\n`!music queue` / `!music nowplaying` / `!music shuffle`\n`!music loop off|track|queue` / `!music volume 0-100`\n\n" +
       "<:vm_announce:1581298965343899698> [Support Server](https://discord.gg/GXZwVcZQ3c)"
     )
     .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Only /help is a slash command" })
