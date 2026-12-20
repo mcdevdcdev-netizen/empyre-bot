@@ -208,6 +208,27 @@ client.on("guildMemberAdd", member => {
     "**Member:** " + member.user.tag + " (" + member.id + ")\n**Member count:** " + member.guild.memberCount);
 });
 
+client.on("voiceStateUpdate", (oldState, newState) => {
+  const member = newState.member || oldState.member;
+  const guild = newState.guild || oldState.guild;
+  if (!member || member.user.bot || !guild) return;
+
+  const before = oldState.channel;
+  const after = newState.channel;
+  if (before?.id === after?.id) return;
+
+  if (!before && after) {
+    sendLog(guild, "<a:online:1581298615928885379> Voice channel joined",
+      "**Member:** " + member.user.tag + " (" + member.id + ")\\n**Channel:** " + after + " (" + after.id + ")");
+  } else if (before && !after) {
+    sendLog(guild, "<a:offline:1581298590016344134> Voice channel left",
+      "**Member:** " + member.user.tag + " (" + member.id + ")\\n**Channel:** " + before.name + " (" + before.id + ")");
+  } else if (before && after) {
+    sendLog(guild, "<a:config:1581298831260254241> Voice channel switched",
+      "**Member:** " + member.user.tag + " (" + member.id + ")\\n**From:** " + before + "\\n**To:** " + after);
+  }
+});
+
 client.on("guildMemberRemove", member => {
   sendLog(member.guild, "<a:offline:1581298590016344134> Member left",
     "**Member:** " + member.user.tag + " (" + member.id + ")");
