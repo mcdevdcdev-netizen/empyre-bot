@@ -78,13 +78,16 @@ const musicTextChannels = new Map();
 
 const afkChannels = new Map();
 const afkReconnects = new Set();
-const AFK_FILE = path.join(__dirname, "afk-vc-settings.json");
+const AFK_DATA_DIR = process.env.AFK_DATA_DIR || path.join(__dirname, "data");
+const AFK_FILE = path.join(AFK_DATA_DIR, "afk-vc-settings.json");
 try {
+  fs.mkdirSync(AFK_DATA_DIR, { recursive: true });
   const savedAfk = JSON.parse(fs.readFileSync(AFK_FILE, "utf8"));
   for (const [guildId, channelId] of Object.entries(savedAfk)) afkChannels.set(guildId, channelId);
 } catch (_) {}
 
 function saveAfkChannels() {
+  fs.mkdirSync(AFK_DATA_DIR, { recursive: true });
   fs.writeFileSync(AFK_FILE, JSON.stringify(Object.fromEntries(afkChannels), null, 2));
 }
 
