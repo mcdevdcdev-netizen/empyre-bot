@@ -398,14 +398,14 @@ client.on("messageCreate", async message => {
 
   // Owner-only Anti-Nuke attack notification settings.
   const notificationParts = message.content.trim().split(/\s+/);
-  if (notificationParts.slice(0, 4).join(" ").toLowerCase() === "!antinuke attack notification") {
+  if (notificationParts.slice(0, 3).join(" ").toLowerCase() === "!antinuke attack notification") {
     if (message.author.id !== message.guild.ownerId) {
       return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Only the actual server owner can configure Anti-Nuke notifications.")] });
     }
     const file = path.join(__dirname, "anti-nuke-notifications.json");
     let data = {};
     try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch (_) {}
-    const sub = (notificationParts[4] || "").toLowerCase();
+    const sub = (notificationParts[3] || "").toLowerCase();
     if (sub === "on" || sub === "off") {
       const current = data[message.guild.id] || {};
       if (!current.channelId) return message.reply({ embeds: [embed("Notification channel missing", "First set a channel with !antinuke attack notification #channel.")] });
@@ -413,7 +413,7 @@ client.on("messageCreate", async message => {
       fs.writeFileSync(file, JSON.stringify(data, null, 2));
       return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Anti-Nuke notifications", "Attack notifications are now **" + sub.toUpperCase() + "** in <#" + current.channelId + ">.")] });
     }
-    const channel = message.mentions.channels.first() || message.guild.channels.cache.find(ch => ch.name.toLowerCase() === (notificationParts[4] || "").replace(/^#/, "").toLowerCase());
+    const channel = message.mentions.channels.first() || message.guild.channels.cache.find(ch => ch.name.toLowerCase() === (notificationParts[3] || "").replace(/^#/, "").toLowerCase());
     if (!channel || !channel.isTextBased() || !channel.isSendable()) return message.reply({ embeds: [embed("Invalid channel", "Use !antinuke attack notification #channel, !antinuke attack notification on, or !antinuke attack notification off.")] });
     const current = data[message.guild.id] || {};
     data[message.guild.id] = { ...current, channelId: channel.id, enabled: current.enabled === true };
