@@ -75,6 +75,89 @@ const DEFAULT_MUSIC_VOLUME = 60;
 const musicCurrent = new Map();
 const musicLoop = new Map();
 const musicTextChannels = new Map();
+
+const afkChannels = new Map();
+const afkReconnects = new Set();
+const AFK_FILE = path.join(__dirname, "afk-vc-settings.json");
+try {
+  const savedAfk = JSON.parse(fs.readFileSync(AFK_FILE, "utf8"));
+  for (const [guildId, channelId] of Object.entries(savedAfk)) afkChannels.set(guildId, channelId);
+} catch (_) {}
+
+function saveAfkChannels() {
+  fs.writeFileSync(AFK_FILE, JSON.stringify(Object.fromEntries(afkChannels), null, 2));
+}
+
+async function joinAfkVC(guild, channelId) {
+  const channel = await guild.channels.fetch(channelId).catch(() => null);
+  if (!channel || !channel.isVoiceBased()) {
+    afkChannels.delete(guild.id);
+    saveAfkChannels();
+    throw new Error("Saved voice channel was not found.");
+  }
+
+  const me = guild.members.me || await guild.members.fetchMe();
+  const perms = channel.permissionsFor(me);
+  if (!perms?.has(PermissionsBitField.Flags.ViewChannel) ||
+      !perms?.has(PermissionsBitField.Flags.Connect)) {
+    throw new Error("I need View Channel and Connect permissions in that voice channel.");
+  }
+
+  const existing = getVoiceConnection(guild.id);
+  if (existing && existing.state.status !== VoiceConnectionStatus.Destroyed) {
+    if (existing.joinConfig.channelId === channel.id) {
+      if (existing.state.status === VoiceConnectionStatus.Ready) return existing;
+      try {
+        await entersState(existing, VoiceConnectionStatus.Ready, 20000);
+        return existing;
+      } catch (_) {
+        existing.destroy();
+      }
+    } else {
+      existing.destroy();
+    }
+  }
+
+  const connection = joinVoiceChannel({
+    channelId: channel.id,
+    guildId: guild.id,
+    adapterCreator: guild.voiceAdapterCreator,
+    selfDeaf: true,
+    selfMute: false
+  });
+
+  connection.on("error", err => console.error("[AFK VC " + guild.id + "]", err));
+
+  connection.on(VoiceConnectionStatus.Disconnected, async () => {
+    if (!afkChannels.has(guild.id) || afkReconnects.has(guild.id)) return;
+    afkReconnects.add(guild.id);
+    try {
+      await Promise.race([
+        entersState(connection, VoiceConnectionStatus.Signalling, 5000),
+        entersState(connection, VoiceConnectionStatus.Connecting, 5000)
+      ]);
+    } catch (_) {
+      if (connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
+      setTimeout(async () => {
+        const savedChannelId = afkChannels.get(guild.id);
+        if (!savedChannelId) return;
+        try { await joinAfkVC(guild, savedChannelId); }
+        catch (err) { console.error("[AFK VC reconnect " + guild.id + "]", err); }
+      }, 3000);
+    } finally {
+      afkReconnects.delete(guild.id);
+    }
+  });
+
+  try {
+    await entersState(connection, VoiceConnectionStatus.Ready, 20000);
+    return connection;
+  } catch (err) {
+    if (connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
+    throw err;
+  }
+}
+
 const musicStarting = new Set();
 const intentionalChannelDeletes = new Set();
 const restoringChannels = new Set();
@@ -180,6 +263,19 @@ function embed(title, description) {
     .setFooter({ text: "Eᴍᴘʏʀᴇ Bot" })
     .setTimestamp();
 }
+
+
+client.once("ready", async () => {
+  for (const [guildId, channelId] of afkChannels) {
+    try {
+      const guild = await client.guilds.fetch(guildId);
+      await joinAfkVC(guild, channelId);
+      console.log("[AFK VC] Restored connection in guild " + guildId);
+    } catch (error) {
+      console.error("[AFK VC] Could not restore guild " + guildId + ":", error);
+    }
+  }
+});
 
 client.once("ready", () => {
   console.log(`Logged in as ${client.user.tag}`);
@@ -492,6 +588,49 @@ client.on("messageCreate", async message => {
     return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Anti-Nuke whitelist updated", target.tag + " has been added to the trusted list. Only the server owner can add trusted users.")] });
   }
 
+
+  if (command === "!afkvc") {
+    const sub = (args[1] || "status").toLowerCase();
+
+    if (sub === "set") {
+      const channel = message.member?.voice?.channel;
+      if (!channel || !channel.isVoiceBased()) {
+        return message.reply({ embeds: [embed("AFK Voice", "Join a voice channel first, then use `!afkvc set`.")] });
+      }
+      try {
+        afkChannels.set(message.guild.id, channel.id);
+        saveAfkChannels();
+        await joinAfkVC(message.guild, channel.id);
+        return message.reply({ embeds: [embed("<:green_check:1581300414131867779> 24/7 AFK Voice enabled", "Connected to **" + channel.name + "**. I will try to reconnect if disconnected.")] });
+      } catch (error) {
+        afkChannels.delete(message.guild.id);
+        saveAfkChannels();
+        console.error("AFK VC setup failed:", error);
+        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> AFK Voice failed", error.message || "Check my Connect and View Channel permissions.")] });
+      }
+    }
+
+    if (sub === "off") {
+      afkChannels.delete(message.guild.id);
+      saveAfkChannels();
+      const connection = getVoiceConnection(message.guild.id);
+      if (connection && connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
+      return message.reply({ embeds: [embed("<:statusdown:1581998344547336264> AFK Voice disabled", "I have left the saved AFK voice channel.")] });
+    }
+
+    if (sub === "status") {
+      const channelId = afkChannels.get(message.guild.id);
+      const connection = getVoiceConnection(message.guild.id);
+      const connected = !!channelId && !!connection &&
+        connection.state.status === VoiceConnectionStatus.Ready &&
+        connection.joinConfig.channelId === channelId;
+      return message.reply({ embeds: [embed("<a:config:1581298831260254241> AFK Voice status",
+        channelId ? (connected ? "ONLINE in <#" + channelId + ">." : "Enabled for <#" + channelId + ">, but not currently connected.") : "AFK Voice is OFF.")] });
+    }
+
+    return message.reply({ embeds: [embed("AFK Voice commands", "`!afkvc set` — Join and save your current voice channel\n`!afkvc status` — Check connection\n`!afkvc off` — Disable AFK Voice")] });
+  }
+
   if (command === "!help") {
     const supportUrl = "https://discord.gg/GXZwVcZQ3c";
     const categories = [
@@ -543,6 +682,7 @@ client.on("messageCreate", async message => {
         description: "YouTube music playback",
         emoji: "<a:minecreft:1581298392271691919>",
         commands: [
+          ["!afkvc set / status / off", "Keep the bot connected to a saved AFK voice channel and reconnect when possible."],
           ["!music play <song or YouTube URL>", "Search YouTube and play a video in your voice channel."],
           ["!music pause / resume / skip / stop", "Control playback."],
           ["!music queue / nowplaying / shuffle", "View and manage the queue."],
