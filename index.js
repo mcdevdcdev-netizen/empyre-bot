@@ -787,19 +787,19 @@ client.on("interactionCreate", async interaction => {
     .setColor(0x7C4DFF)
     .setTitle("<a:article_gif:1581998449178714226> Eᴍᴘʏʀᴇ BOT / HELP MENU")
     .setDescription(
-      "Use **/help** to open this menu. All other commands use the **!** prefix.\\n\\n" +
-      "<:1stplace:1581299164925665381> **GENERAL**\\n" +
-      "`!help` — Open the prefix help menu\\n`!ping` — Check bot latency\\n\\n" +
-      "<:amethyst:1581300245575372811> **AI CHAT**\\n" +
-      "`!ai on` — Enable AI chat\\n`!ai off` — Disable AI chat\\n\\n" +
-      "<a:config:1581298831260254241> **SERVER MANAGEMENT**\\n" +
-      "`!welcome on` — Enable welcome messages\\n`!welcome off` — Disable welcome messages\\n" +
-      "`!logs #channel` — Set log channel\\n`!logs on` / `!logs off` — Toggle logs\\n\\n" +
-      "<:green_check:1581300414131867779> **MODERATION**\\n" +
-      "`!clear 1-100` — Delete messages\\n\\n" +
-      "<a:minecreft:1581298392271691919> **VOICE & MUSIC**\\n" +
-      "`!vc afk on #channel` — Join voice\\n`!vc afk 24/7` — Enable reconnect\\n`!vc afk off` — Leave voice\\n" +
-      "`!music play song` — Play music\\n`!music stop` — Stop music\\n`!music bal [0-100]` — Set volume\\n\\n" +
+      "Use **/help** to open this menu. All other commands use the **!** prefix.\n\n" +
+      "<:1stplace:1581299164925665381> **GENERAL**\n" +
+      "`!help` — Open the prefix help menu\n`!ping` — Check bot latency\n\n" +
+      "<:amethyst:1581300245575372811> **AI CHAT**\n" +
+      "`!ai on` — Enable AI chat\n`!ai off` — Disable AI chat\n\n" +
+      "<a:config:1581298831260254241> **SERVER MANAGEMENT**\n" +
+      "`!welcome on` — Enable welcome messages\n`!welcome off` — Disable welcome messages\n" +
+      "`!logs #channel` — Set log channel\n`!logs on` / `!logs off` — Toggle logs\n\n" +
+      "<:green_check:1581300414131867779> **MODERATION**\n" +
+      "`!clear 1-100` — Delete messages\n\n" +
+      "<a:minecreft:1581298392271691919> **VOICE & MUSIC**\n" +
+      "`!vc afk on #channel` — Join voice\n`!vc afk 24/7` — Enable reconnect\n`!vc afk off` — Leave voice\n" +
+      "`!music play song` — Play music\n`!music stop` — Stop music\n`!music bal [0-100]` — Set volume\n\n" +
       "<:vm_announce:1581298965343899698> [Support Server](https://discord.gg/GXZwVcZQ3c)"
     )
     .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Only /help is a slash command" })
