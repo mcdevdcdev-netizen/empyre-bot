@@ -51,7 +51,7 @@ const musicPlayers = new Map();
 const musicVolumes = new Map();
 
 const DEFAULT_MUSIC_VOLUME = 60;
-const PREFIX = "+";
+const PREFIX = "!";
 
 async function playNext(guildId, textChannel) {
   const queue = musicQueues.get(guildId);
@@ -156,7 +156,7 @@ client.once("ready", () => {
   console.log(`Logged in as ${client.user.tag}`);
   client.user.setPresence({
     status: "dnd",
-    activities: [{ name: "+help | Eᴍᴘʏʀᴇ Bot" }]
+    activities: [{ name: "!help | Eᴍᴘʏʀᴇ Bot" }]
   });
 });
 
@@ -296,7 +296,7 @@ client.on("messageCreate", async message => {
     );
   }
 
-  if (command === "+help") {
+  if (command === "!help") {
     const supportUrl = "https://discord.gg/GXZwVcZQ3c";
     const categories = [
       {
@@ -304,8 +304,8 @@ client.on("messageCreate", async message => {
         description: "Help, navigation and bot information",
         emoji: "<:sm_thumbsup:1581299129219285133>",
         commands: [
-          ["+help", "Open this interactive command guide."],
-          ["+ping", "Check bot connection and WebSocket latency."]
+          ["!help", "Open this interactive command guide."],
+          ["!ping", "Check bot connection and WebSocket latency."]
         ]
       },
       {
@@ -313,8 +313,8 @@ client.on("messageCreate", async message => {
         description: "Control the server AI chat system",
         emoji: "<:amethyst:1581300245575372811>",
         commands: [
-          ["+ai on", "Enable AI chat. Administrator only."],
-          ["+ai off", "Disable AI chat. Administrator only."]
+          ["!ai on", "Enable AI chat. Administrator only."],
+          ["!ai off", "Disable AI chat. Administrator only."]
         ]
       },
       {
@@ -322,11 +322,11 @@ client.on("messageCreate", async message => {
         description: "Welcome messages and server audit logs",
         emoji: "<a:config:1581298831260254241>",
         commands: [
-          ["+welcome on", "Set the current channel for welcome messages. Manage Server required."],
-          ["+welcome off", "Disable welcome messages. Manage Server required."],
-          ["+logs #channel", "Choose where server logs are sent. Manage Server required."],
-          ["+logs on", "Enable configured server logs. Manage Server required."],
-          ["+logs off", "Disable server logs. Manage Server required."]
+          ["!welcome on", "Set the current channel for welcome messages. Manage Server required."],
+          ["!welcome off", "Disable welcome messages. Manage Server required."],
+          ["!logs #channel", "Choose where server logs are sent. Manage Server required."],
+          ["!logs on", "Enable configured server logs. Manage Server required."],
+          ["!logs off", "Disable server logs. Manage Server required."]
         ]
       },
       {
@@ -334,7 +334,7 @@ client.on("messageCreate", async message => {
         description: "Manage messages and keep chat clean",
         emoji: "<:green_check:1581300414131867779>",
         commands: [
-          ["+clear 1-100", "Delete 1 to 100 recent messages. Manage Messages required."]
+          ["!clear 1-100", "Delete 1 to 100 recent messages. Manage Messages required."]
         ]
       },
       {
@@ -342,13 +342,13 @@ client.on("messageCreate", async message => {
         description: "Voice AFK and music playback",
         emoji: "<a:minecreft:1581298392271691919>",
         commands: [
-          ["+vc afk on #voice-channel", "Join a voice channel. Move Members required."],
-          ["+vc afk 24/7", "Reconnect after disconnects while the bot process is online."],
-          ["+vc afk off", "Leave the voice channel and disable auto-reconnect."],
-          ["+music play song name", "Play a song in your current voice channel."],
-          ["+music stop", "Stop playback and clear the music queue."],
-          ["+music bal", "Show the current music volume."],
-          ["+music bal 0-100", "Set music volume. Default is 60%; maximum is 100%."]
+          ["!vc afk on #voice-channel", "Join a voice channel. Move Members required."],
+          ["!vc afk 24/7", "Reconnect after disconnects while the bot process is online."],
+          ["!vc afk off", "Leave the voice channel and disable auto-reconnect."],
+          ["!music play song name", "Play a song in your current voice channel."],
+          ["!music stop", "Stop playback and clear the music queue."],
+          ["!music bal", "Show the current music volume."],
+          ["!music bal 0-100", "Set music volume. Default is 60%; maximum is 100%."]
         ]
       }
     ];
@@ -425,7 +425,7 @@ client.on("messageCreate", async message => {
       } else if (interaction.isButton()) {
         if (interaction.customId === "empyre_help_close") {
           collector.stop("closed");
-          return interaction.update({ embeds: [embed("Guide closed", "Use `+help` any time to open the command guide.")], components: [] });
+          return interaction.update({ embeds: [embed("Guide closed", "Use `!help` any time to open the command guide.")], components: [] });
         }
         if (interaction.customId === "empyre_help_home") page = -1;
         if (interaction.customId === "empyre_help_next") page = Math.min(categories.length - 1, page + 1);
@@ -440,7 +440,7 @@ client.on("messageCreate", async message => {
     return;
   }
 
-  if (command === "+ping") {
+  if (command === "!ping") {
     const latency = client.ws.ping;
     return message.reply({
       embeds: [
@@ -457,7 +457,7 @@ client.on("messageCreate", async message => {
     });
   }
 
-  if (command === "+ai") {
+  if (command === "!ai") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
       return message.reply("Only administrators can use this command.");
     }
@@ -472,10 +472,10 @@ client.on("messageCreate", async message => {
       return message.reply("AI chat disabled.");
     }
 
-    return message.reply("Use `+ai on` or `+ai off`.");
+    return message.reply("Use `!ai on` or `!ai off`.");
   }
 
-  if (command === "+welcome") {
+  if (command === "!welcome") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
       return message.reply("You need Manage Server permission.");
     }
@@ -490,17 +490,17 @@ client.on("messageCreate", async message => {
       return message.reply("Welcome messages disabled.");
     }
 
-    return message.reply("Use `+welcome on` or `+welcome off`.");
+    return message.reply("Use `!welcome on` or `!welcome off`.");
   }
 
-  if (command === "+logs") {
+  if (command === "!logs") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
       return message.reply({ embeds: [embed("🔒 Permission denied", "You need **Manage Server** permission.")] });
     }
 
     if (args[1] === "on") {
       if (!logChannels.has(message.guild.id)) {
-        return message.reply({ embeds: [embed("❗ Logs not configured", "First set a channel with `+logs #channel`.")] });
+        return message.reply({ embeds: [embed("❗ Logs not configured", "First set a channel with `!logs #channel`.")] });
       }
       logsEnabled.add(message.guild.id);
       return message.reply({ embeds: [embed("✅ Server logs enabled", "Log channel: <#" + logChannels.get(message.guild.id) + ">")] });
@@ -517,19 +517,19 @@ client.on("messageCreate", async message => {
 
     if (target && target.isTextBased()) {
       logChannels.set(message.guild.id, target.id);
-      return message.reply({ embeds: [embed("📋 Log channel set", "Server logs will be sent to " + target + ". Now use `+logs on` to enable them.")] });
+      return message.reply({ embeds: [embed("📋 Log channel set", "Server logs will be sent to " + target + ". Now use `!logs on` to enable them.")] });
     }
 
-    return message.reply({ embeds: [embed("Logs setup", "Use `+logs #channel`, `+logs on`, or `+logs off`.")] });
+    return message.reply({ embeds: [embed("Logs setup", "Use `!logs #channel`, `!logs on`, or `!logs off`.")] });
   }
 
-  if (command === "+vc") {
+  if (command === "!vc") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.MoveMembers)) {
       return message.reply({ embeds: [embed("🔒 Permission denied", "You need **Move Members** permission to control the bot's voice connection.")] });
     }
 
     if (args[1] !== "afk") {
-      return message.reply({ embeds: [embed("Voice AFK", "Use `+vc afk on #voice-channel`, `+vc afk 24/7`, or `+vc afk off`.")] });
+      return message.reply({ embeds: [embed("Voice AFK", "Use `!vc afk on #voice-channel`, `!vc afk 24/7`, or `!vc afk off`.")] });
     }
 
     if (args[2] === "off") {
@@ -547,7 +547,7 @@ client.on("messageCreate", async message => {
       const channel = message.mentions.channels.first()
         || message.guild.channels.cache.find(c => c.isVoiceBased() && c.name.toLowerCase() === args.slice(3).join("-").replace(/^#/, "").toLowerCase());
       if (!channel || !channel.isVoiceBased()) {
-        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Voice channel required", "Use `+vc afk on #Voice-Channel` and mention a voice channel.")] });
+        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Voice channel required", "Use `!vc afk on #Voice-Channel` and mention a voice channel.")] });
       }
       if (!channel.joinable) {
         return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Cannot join channel", "I need **Connect** permission in that voice channel.")] });
@@ -579,7 +579,7 @@ client.on("messageCreate", async message => {
           reconnectTimers.set(message.guild.id, timer);
         });
         await entersState(connection, VoiceConnectionStatus.Ready, 20000);
-        return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Voice AFK connected", "Joined " + channel + ". Now use `+vc afk 24/7` to keep reconnecting if disconnected.")] });
+        return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Voice AFK connected", "Joined " + channel + ". Now use `!vc afk 24/7` to keep reconnecting if disconnected.")] });
       } catch (error) {
         console.error("Voice connection error:", error);
         return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Voice connection failed", "Check my **Connect** permission and try again.")] });
@@ -590,7 +590,7 @@ client.on("messageCreate", async message => {
       const channelId = afkVoiceChannels.get(message.guild.id);
       const channel = channelId && message.guild.channels.cache.get(channelId);
       if (!channel || !channel.isVoiceBased()) {
-        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Set a voice channel first", "Use `+vc afk on #Voice-Channel` first.")] });
+        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Set a voice channel first", "Use `!vc afk on #Voice-Channel` first.")] });
       }
       afkVoice24x7.add(message.guild.id);
       try {
@@ -602,21 +602,21 @@ client.on("messageCreate", async message => {
       }
     }
 
-    return message.reply({ embeds: [embed("Voice AFK", "Use `+vc afk on #voice-channel`, `+vc afk 24/7`, or `+vc afk off`.")] });
+    return message.reply({ embeds: [embed("Voice AFK", "Use `!vc afk on #voice-channel`, `!vc afk 24/7`, or `!vc afk off`.")] });
   }
 
 
-  if (command === "+music") {
+  if (command === "!music") {
     const subcommand = (args[1] || "").toLowerCase();
     const voiceChannel = message.member.voice.channel;
 
     if (subcommand === "play") {
       const query = args.slice(2).join(" ").trim();
       if (!query) {
-        return message.reply({ embeds: [embed("🎵 Music", "Use `+music play song name`.")] });
+        return message.reply({ embeds: [embed("🎵 Music", "Use `!music play song name`.")] });
       }
       if (!voiceChannel) {
-        return message.reply({ embeds: [embed("🔊 Join a voice channel", "Join a voice channel first, then use `+music play song name`.")] });
+        return message.reply({ embeds: [embed("🔊 Join a voice channel", "Join a voice channel first, then use `!music play song name`.")] });
       }
       if (!voiceChannel.joinable || !voiceChannel.speakable) {
         return message.reply({ embeds: [embed("Voice permission missing", "I need **Connect** and **Speak** permissions in that channel.")] });
@@ -692,7 +692,7 @@ client.on("messageCreate", async message => {
       const raw = args[2];
       if (raw === undefined) {
         const volume = musicVolumes.get(message.guild.id) ?? DEFAULT_MUSIC_VOLUME;
-        return message.reply({ embeds: [embed("🔊 Music volume", "Current volume: **" + volume + "%**\nDefault volume: **60%**\nMaximum volume: **100%**\nSet with `+music bal 80`.")] });
+        return message.reply({ embeds: [embed("🔊 Music volume", "Current volume: **" + volume + "%**\nDefault volume: **60%**\nMaximum volume: **100%**\nSet with `!music bal 80`.")] });
       }
       const volume = Number(raw.replace("%", ""));
       if (!Number.isInteger(volume) || volume < 0 || volume > 100) {
@@ -706,10 +706,10 @@ client.on("messageCreate", async message => {
       return message.reply({ embeds: [embed("🔊 Volume updated", "Music volume set to **" + volume + "%**.")] });
     }
 
-    return message.reply({ embeds: [embed("🎵 Music commands", "`+music play song name`\n`+music stop`\n`+music bal [0-100]`")] });
+    return message.reply({ embeds: [embed("🎵 Music commands", "`!music play song name`\n`!music stop`\n`!music bal [0-100]`")] });
   }
 
-  if (command === "+clear") {
+  if (command === "!clear") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageMessages)) {
       return message.reply("You need Manage Messages permission.");
     }
@@ -717,7 +717,7 @@ client.on("messageCreate", async message => {
     const amount = Number(args[1]);
 
     if (!Number.isInteger(amount) || amount < 1 || amount > 100) {
-      return message.reply("Use `+clear 1` to `+clear 100`.");
+      return message.reply("Use `!clear 1` to `!clear 100`.");
     }
 
     const deleted = await message.channel.bulkDelete(amount + 1, true);
