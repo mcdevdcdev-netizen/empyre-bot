@@ -261,6 +261,36 @@ client.on("messageCreate", async message => {
   }
 
 
+  // Owner-only Anti-Nuke control. This stores the requested mode per server.
+  const ANTI_NUKE_SETTINGS_FILE = path.join(__dirname, "anti-nuke-settings.json");
+  if (!globalThis.__empyreAntiNukeSettingsLoaded) {
+    globalThis.__empyreAntiNukeSettingsLoaded = true;
+    globalThis.__empyreAntiNukeSettings = {};
+    try { globalThis.__empyreAntiNukeSettings = JSON.parse(fs.readFileSync(ANTI_NUKE_SETTINGS_FILE, "utf8")); } catch (_) {}
+  }
+  if (command === "!antinuke") {
+    if (message.author.id !== message.guild.ownerId) {
+      return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Only the actual server owner can enable or disable Anti-Nuke.")] });
+    }
+    const mode = (args[1] || "status").toLowerCase();
+    const settings = globalThis.__empyreAntiNukeSettings;
+    if (mode === "status") {
+      const enabled = settings[message.guild.id] === true;
+      return message.reply({ embeds: [embed("<a:config:1581298831260254241> Anti-Nuke status", "Anti-Nuke mode is **" + (enabled ? "ON" : "OFF") + "**.\nUse `!antinuke on` or `!antinuke off`.")] });
+    }
+    if (mode !== "on" && mode !== "off") {
+      return message.reply({ embeds: [embed("Anti-Nuke usage", "Use `!antinuke on`, `!antinuke off`, or `!antinuke status`.")] });
+    }
+    settings[message.guild.id] = mode === "on";
+    try {
+      fs.writeFileSync(ANTI_NUKE_SETTINGS_FILE, JSON.stringify(settings, null, 2));
+    } catch (error) {
+      console.error("Anti-Nuke settings save failed:", error);
+      return message.reply({ embeds: [embed("Save failed", "Could not save Anti-Nuke settings. Check Railway storage permissions.")] });
+    }
+    return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Anti-Nuke mode updated", "Anti-Nuke mode is now **" + mode.toUpperCase() + "**.")] });
+  }
+
   // Owner-only Anti-Nuke whitelist management.
   const ANTI_NUKE_FILE = path.join(__dirname, "anti-nuke-whitelist.json");
   if (!globalThis.__empyreWhitelistLoaded) {
