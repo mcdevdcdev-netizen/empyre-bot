@@ -346,7 +346,12 @@ client.on("messageCreate", async message => {
           ["!welcome off", "Disable welcome messages. Manage Server required."],
           ["!logs #channel", "Choose where server logs are sent. Manage Server required."],
           ["!logs on", "Enable configured server logs. Manage Server required."],
-          ["!logs off", "Disable server logs. Manage Server required."]
+          ["!logs off", "Disable server logs. Manage Server required."],
+          ["!ticket setup @SupportRole", "Configure private tickets. Manage Server required."],
+          ["!ticket panel", "Post the private ticket creation panel."],
+          ["!ticket claim / close / reopen", "Claim or manage ticket status."],
+          ["!ticket add/remove @member", "Manage ticket access. Support team only."],
+          ["!ticket delete", "Delete a ticket. Support team only."]
         ]
       },
       {
@@ -927,7 +932,7 @@ client.on("interactionCreate", async interaction => {
       "`!ai on` — Enable AI chat\n`!ai off` — Disable AI chat\n\n" +
       "<a:config:1581298831260254241> **SERVER MANAGEMENT**\n" +
       "`!welcome on` — Enable welcome messages\n`!welcome off` — Disable welcome messages\n" +
-      "`!logs #channel` — Set log channel\n`!logs on` / `!logs off` — Toggle logs\n\n" +
+      "`!logs #channel` — Set log channel\n`!logs on` / `!logs off` — Toggle logs\n<a:config:1581298831260254241> **TICKETS**\n`!ticket setup @SupportRole` — Configure tickets\n`!ticket panel` — Post ticket panel\n`!ticket claim` / `!ticket close` / `!ticket reopen` — Manage ticket\n`!ticket add @member` / `!ticket remove @member` — Manage access\n`!ticket delete` — Delete ticket\n\n" +
       "<:green_check:1581300414131867779> **MODERATION**\n" +
       "`!clear 1-100` — Delete messages\n\n" +
       "<a:minecreft:1581298392271691919> **VOICE & MUSIC**\n" +
