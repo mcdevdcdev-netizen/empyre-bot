@@ -27,6 +27,8 @@ const play = require("play-dl");
 
 const { GoogleGenAI } = require("@google/genai");
 
+const PREFIX = "!";
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
