@@ -2,7 +2,11 @@ const {
   Client,
   GatewayIntentBits,
   PermissionsBitField,
-  EmbedBuilder
+  EmbedBuilder,
+  ActionRowBuilder,
+  StringSelectMenuBuilder,
+  ButtonBuilder,
+  ButtonStyle
 } = require("discord.js");
 
 const {
@@ -164,41 +168,147 @@ client.on("messageCreate", async message => {
   }
 
   if (command === "+help") {
-    const helpEmbed = new EmbedBuilder()
-      .setColor(0x5865F2)
-      .setTitle("<:discord:1581994416183181372> Eᴍᴘʏʀᴇ Bot • Command List")
-      .setDescription(
-        "<a:18:1581298552519270440> **General**\n" +
-        "`+help` — Show all commands\n" +
-        "`+ping` — Check bot latency\n\n" +
-        "<:ms_tick:1581299667256484012> **AI Chat**\n" +
-        "`+ai on` — Enable AI chat (Administrator)\n" +
-        "`+ai off` — Disable AI chat (Administrator)\n\n" +
-        "👋 **Welcome System**\n" +
-        "`+welcome on` — Set this channel for welcome messages (Manage Server)\n" +
-        "`+welcome off` — Disable welcome messages (Manage Server)\n\n" +
-        "📋 **Logs System**\n" +
-        "`+logs #channel` — Set the log channel (Manage Server)\n" +
-        "`+logs on` — Enable server logs (Manage Server)\n" +
-        "`+logs off` — Disable server logs (Manage Server)\n" +
-        "Logs include command use, message edits/deletes, member joins/leaves and bans.\n\n" +
-        "🛡️ **Moderation**\n" +
-        "`+clear 1-100` — Delete 1 to 100 messages (Manage Messages)\n\n" +
-        "🔊 **Voice AFK**\n" +
-        "`+vc afk on #voice-channel` — Join a voice channel (Move Members)\n" +
-        "`+vc afk 24/7` — Reconnect after disconnects while bot is online\n" +
-        "`+vc afk off` — Leave voice channel and disable reconnect\n\n" +
-        "🎵 **Music**\n" +
-        "`+music play song name` — Play a song in your voice channel\n" +
-        "`+music stop` — Stop playback and clear queue\n" +
-        "`+music bal` — Show current volume\n" +
-        "`+music bal 0-100` — Set volume (default 60%, max 100%)\n\n" +
-        "💎 **Support Server**\n" +
-        "[Join Eᴍᴘʏʀᴇ Support Server](https://discord.gg/GXZwVcZQ3c)"
-      )
-      .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Use +help to view commands" })
-      .setTimestamp();
-    return message.reply({ embeds: [helpEmbed] });
+    const supportUrl = "https://discord.gg/GXZwVcZQ3c";
+    const categories = [
+      {
+        name: "🏠 Getting started",
+        description: "Help, navigation and bot information",
+        emoji: "<:sm_thumbsup:1581299129219285133>",
+        commands: [
+          ["+help", "Open this interactive command guide."],
+          ["+ping", "Check bot connection and WebSocket latency."]
+        ]
+      },
+      {
+        name: "🤖 AI Chat",
+        description: "Control the server AI chat system",
+        emoji: "<:amethyst:1581300245575372811>",
+        commands: [
+          ["+ai on", "Enable AI chat. Administrator only."],
+          ["+ai off", "Disable AI chat. Administrator only."]
+        ]
+      },
+      {
+        name: "⚙️ Server management",
+        description: "Welcome messages and server audit logs",
+        emoji: "<a:config:1581298831260254241>",
+        commands: [
+          ["+welcome on", "Set the current channel for welcome messages. Manage Server required."],
+          ["+welcome off", "Disable welcome messages. Manage Server required."],
+          ["+logs #channel", "Choose where server logs are sent. Manage Server required."],
+          ["+logs on", "Enable configured server logs. Manage Server required."],
+          ["+logs off", "Disable server logs. Manage Server required."]
+        ]
+      },
+      {
+        name: "🛡️ Moderation",
+        description: "Manage messages and keep chat clean",
+        emoji: "<:green_check:1581300414131867779>",
+        commands: [
+          ["+clear 1-100", "Delete 1 to 100 recent messages. Manage Messages required."]
+        ]
+      },
+      {
+        name: "🎮 Voice & Music",
+        description: "Voice AFK and music playback",
+        emoji: "<a:minecreft:1581298392271691919>",
+        commands: [
+          ["+vc afk on #voice-channel", "Join a voice channel. Move Members required."],
+          ["+vc afk 24/7", "Reconnect after disconnects while the bot process is online."],
+          ["+vc afk off", "Leave the voice channel and disable auto-reconnect."],
+          ["+music play song name", "Play a song in your current voice channel."],
+          ["+music stop", "Stop playback and clear the music queue."],
+          ["+music bal", "Show the current music volume."],
+          ["+music bal 0-100", "Set music volume. Default is 60%; maximum is 100%."]
+        ]
+      }
+    ];
+
+    const totalCommands = categories.reduce((sum, category) => sum + category.commands.length, 0);
+    const makePage = index => {
+      if (index === -1) {
+        const overview = new EmbedBuilder()
+          .setColor(0x7C4DFF)
+          .setTitle("<a:article_gif:1581998449178714226> Eᴍᴘʏʀᴇ / COMMAND GUIDE")
+          .setDescription(
+            "WELCOME TO Eᴍᴘʏʀᴇ — YOUR SERVER'S SMART DISCORD BOT.\n" +
+            "Choose a category below, or use **Next** to explore the guide.\n\n" +
+            "<:1stplace:1581299164925665381> **COMMANDS**\n" +
+            "**" + totalCommands + "** to explore\n\n" +
+            "<a:config:1581298831260254241> **CATEGORIES**\n" +
+            "**" + categories.length + "** collections\n\n" +
+            "<:ms_statusup:1581298354539733153> **YOUR ACCESS**\n" +
+            "Public commands + server-admin tools\n\n" +
+            categories.map(c => c.emoji + " **" + c.name + "**\n" + c.description + "\n`" + c.commands.length + " commands`").join("\n\n") +
+            "\n\n<:vm_announce:1581298965343899698> **SUPPORT SERVER**\n[Join Eᴍᴘʏʀᴇ Support]( " + supportUrl + " )"
+          )
+          .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Made for your server" })
+          .setTimestamp();
+        return overview;
+      }
+      const category = categories[index];
+      const detail = new EmbedBuilder()
+        .setColor(0x7C4DFF)
+        .setTitle(category.emoji + " Eᴍᴘʏʀᴇ / " + category.name.toUpperCase())
+        .setDescription(
+          category.description + "\n\n" +
+          category.commands.map(([name, desc], i) => "**" + (i + 1) + ". `" + name + "`**\n" + desc).join("\n\n") +
+          "\n\n<:vm_announce:1581298965343899698> [Support Server](" + supportUrl + ")"
+        )
+        .setFooter({ text: "Category " + (index + 1) + " of " + categories.length + " • Eᴍᴘʏʀᴇ Bot" })
+        .setTimestamp();
+      return detail;
+    };
+
+    const makeRows = index => {
+      const select = new StringSelectMenuBuilder()
+        .setCustomId("empyre_help_category")
+        .setPlaceholder("Choose a command category")
+        .addOptions(
+          { label: "🏠 Getting started", value: "0", description: "Help and bot information" },
+          { label: "🤖 AI Chat", value: "1", description: "AI chat controls" },
+          { label: "⚙️ Server management", value: "2", description: "Welcome and logs" },
+          { label: "🛡️ Moderation", value: "3", description: "Message moderation" },
+          { label: "🎮 Voice & Music", value: "4", description: "Voice and music commands" }
+        );
+      const nav = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("empyre_help_back").setLabel("Back").setEmoji("◀️").setStyle(ButtonStyle.Secondary).setDisabled(index <= -1),
+        new ButtonBuilder().setCustomId("empyre_help_home").setLabel("Home").setEmoji("🏠").setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId("empyre_help_next").setLabel("Next").setEmoji("▶️").setStyle(ButtonStyle.Primary).setDisabled(index >= categories.length - 1),
+        new ButtonBuilder().setCustomId("empyre_help_refresh").setLabel("Refresh").setEmoji("🔄").setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId("empyre_help_close").setLabel("Close").setEmoji("❌").setStyle(ButtonStyle.Danger)
+      );
+      const support = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setLabel("Support Server").setEmoji("<:vm_announce:1581298965343899698>").setStyle(ButtonStyle.Link).setURL(supportUrl)
+      );
+      return [new ActionRowBuilder().addComponents(select), nav, support];
+    };
+
+    let page = -1;
+    const guide = await message.reply({ embeds: [makePage(page)], components: makeRows(page) });
+    const collector = guide.createMessageComponentCollector({
+      time: 180000,
+      filter: interaction => interaction.user.id === message.author.id
+    });
+    collector.on("collect", async interaction => {
+      if (interaction.isStringSelectMenu() && interaction.customId === "empyre_help_category") {
+        page = Number(interaction.values[0]);
+      } else if (interaction.isButton()) {
+        if (interaction.customId === "empyre_help_close") {
+          collector.stop("closed");
+          return interaction.update({ embeds: [embed("Guide closed", "Use `+help` any time to open the command guide.")], components: [] });
+        }
+        if (interaction.customId === "empyre_help_home") page = -1;
+        if (interaction.customId === "empyre_help_next") page = Math.min(categories.length - 1, page + 1);
+        if (interaction.customId === "empyre_help_back") page = Math.max(-1, page - 1);
+        if (interaction.customId === "empyre_help_refresh") page = page;
+      }
+      await interaction.update({ embeds: [makePage(page)], components: makeRows(page) });
+    });
+    collector.on("end", async () => {
+      guide.edit({ components: [] }).catch(() => {});
+    });
+    return;
   }
 
   if (command === "+ping") {
