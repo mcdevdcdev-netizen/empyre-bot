@@ -152,6 +152,17 @@ client.on("messageCreate", async message => {
   const args = message.content.trim().split(/\s+/);
   const command = args[0].toLowerCase();
 
+  // Audit every prefix command, regardless of the member's permissions or role.
+  if (command.startsWith(PREFIX)) {
+    sendLog(
+      message.guild,
+      "📜 Command used",
+      "**User:** " + message.author.tag + " (" + message.author.id + ")\\n" +
+      "**Channel:** " + message.channel + "\\n" +
+      "**Command:** `" + message.content.slice(0, 1500) + "`"
+    );
+  }
+
   if (command === "+help") {
     return message.reply({
       embeds: [
