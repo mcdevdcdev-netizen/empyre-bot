@@ -12,6 +12,7 @@
   "dependencies": {
     "discord.js": "^14.19.3",
     "@google/genai": "^1.0.0",
-    "@discordjs/voice": "^0.19.0"
+    "@discordjs/voice": "^0.19.0",
+    "play-dl": "^1.9.7"
   }
 }
