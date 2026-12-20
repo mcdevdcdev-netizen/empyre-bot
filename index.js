@@ -260,6 +260,48 @@ client.on("messageCreate", async message => {
     );
   }
 
+
+  // Owner-only Anti-Nuke whitelist management.
+  const ANTI_NUKE_FILE = path.join(__dirname, "anti-nuke-whitelist.json");
+  if (!globalThis.__empyreWhitelistLoaded) {
+    globalThis.__empyreWhitelistLoaded = true;
+    globalThis.__empyreWhitelist = {};
+    try { globalThis.__empyreWhitelist = JSON.parse(fs.readFileSync(ANTI_NUKE_FILE, "utf8")); } catch (_) {}
+  }
+  const trustedUsers = new Set(globalThis.__empyreWhitelist[message.guild.id] || []);
+  const isServerOwner = message.author.id === message.guild.ownerId;
+
+  if (command === "!white" || command === "!e") {
+    if (!isServerOwner) {
+      return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Only the **actual Discord server owner** can manage the Anti-Nuke whitelist.")] });
+    }
+    const isWhiteList = command === "!white" && (args[1] || "").toLowerCase() === "list";
+    const isEOwner = command === "!e" && (args[1] || "").toLowerCase() === "owner";
+    if (!isWhiteList && !isEOwner) {
+      return message.reply({ embeds: [embed("Anti-Nuke whitelist", "Use `!white list @username` or `!e owner @username`.")] });
+    }
+    const target = message.mentions.users.first();
+    if (!target) {
+      return message.reply({ embeds: [embed("Missing member", "Mention a user: `!white list @username` or `!e owner @username`.")] });
+    }
+    const data = globalThis.__empyreWhitelist;
+    const ids = new Set(data[message.guild.id] || []);
+    if (ids.has(target.id)) {
+      return message.reply({ embeds: [embed("Already whitelisted", target.tag + " is already trusted by Anti-Nuke.")] });
+    }
+    ids.add(target.id);
+    data[message.guild.id] = [...ids];
+    globalThis.__empyreWhitelist = data;
+    try {
+      fs.writeFileSync(ANTI_NUKE_FILE, JSON.stringify(data, null, 2));
+    } catch (error) {
+      ids.delete(target.id);
+      data[message.guild.id] = [...ids];
+      return message.reply({ embeds: [embed("Save failed", "Could not save the whitelist. Check the bot's file permissions.")] });
+    }
+    return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Anti-Nuke whitelist updated", target.tag + " has been added to the trusted list. Only the server owner can add trusted users.")] });
+  }
+
   if (command === "!help") {
     const supportUrl = "https://discord.gg/GXZwVcZQ3c";
     const categories = [
