@@ -5,6 +5,13 @@ const {
   EmbedBuilder
 } = require("discord.js");
 
+const {
+  joinVoiceChannel,
+  getVoiceConnection,
+  VoiceConnectionStatus,
+  entersState
+} = require("@discordjs/voice");
+
 const { GoogleGenAI } = require("@google/genai");
 
 const client = new Client({
@@ -26,6 +33,8 @@ const welcomeChannels = new Map();
 const logChannels = new Map();
 const logsEnabled = new Set();
 const cooldowns = new Map();
+const afkVoiceChannels = new Map();
+const afkVoice24x7 = new Set();
 
 const PREFIX = "+";
 
@@ -119,7 +128,10 @@ client.on("messageCreate", async message => {
             "`+welcome off` — Disable welcome messages",
             "`+logs #channel` — Set the log channel",
             "`+logs on` — Enable server logs",
-            "`+logs off` — Disable server logs"
+            "`+logs off` — Disable server logs",
+            "`+vc afk on #channel` — Join a voice channel",
+            "`+vc afk 24/7` — Auto-reconnect after disconnects",
+            "`+vc afk off` — Leave voice channel"
           ].join("\n")
         )
       ]
@@ -207,6 +219,88 @@ client.on("messageCreate", async message => {
     }
 
     return message.reply({ embeds: [embed("Logs setup", "Use `+logs #channel`, `+logs on`, or `+logs off`.")] });
+  }
+
+  if (command === "+vc") {
+    if (!message.member.permissions.has(PermissionsBitField.Flags.MoveMembers)) {
+      return message.reply({ embeds: [embed("🔒 Permission denied", "You need **Move Members** permission to control the bot's voice connection.")] });
+    }
+
+    if (args[1] !== "afk") {
+      return message.reply({ embeds: [embed("Voice AFK", "Use `+vc afk on #voice-channel`, `+vc afk 24/7`, or `+vc afk off`.")] });
+    }
+
+    if (args[2] === "off") {
+      afkVoice24x7.delete(message.guild.id);
+      afkVoiceChannels.delete(message.guild.id);
+      const connection = getVoiceConnection(message.guild.id);
+      if (connection) connection.destroy();
+      return message.reply({ embeds: [embed("🔕 Voice AFK disabled", "Eᴍᴘʏʀᴇ Bot has left the voice channel.")] });
+    }
+
+    if (args[2] === "on") {
+      const channel = message.mentions.channels.first()
+        || message.guild.channels.cache.find(c => c.isVoiceBased() && c.name.toLowerCase() === args.slice(3).join("-").replace(/^#/, "").toLowerCase());
+      if (!channel || !channel.isVoiceBased()) {
+        return message.reply({ embeds: [embed("Voice channel required", "Use `+vc afk on #Voice-Channel` and mention a voice channel.")] });
+      }
+      if (!channel.joinable) {
+        return message.reply({ embeds: [embed("Cannot join channel", "I need **Connect** permission in that voice channel.")] });
+      }
+      afkVoiceChannels.set(message.guild.id, channel.id);
+      try {
+        const connection = joinVoiceChannel({
+          channelId: channel.id,
+          guildId: message.guild.id,
+          adapterCreator: message.guild.voiceAdapterCreator,
+          selfDeaf: true,
+          selfMute: true
+        });
+        connection.on(VoiceConnectionStatus.Disconnected, async () => {
+          try {
+            await Promise.race([
+              entersState(connection, VoiceConnectionStatus.Signalling, 5000),
+              entersState(connection, VoiceConnectionStatus.Connecting, 5000)
+            ]);
+          } catch {
+            if (afkVoice24x7.has(message.guild.id)) {
+              connection.destroy();
+              setTimeout(() => {
+                const current = message.guild.channels.cache.get(afkVoiceChannels.get(message.guild.id));
+                if (current && current.isVoiceBased() && current.joinable) {
+                  joinVoiceChannel({
+                    channelId: current.id,
+                    guildId: message.guild.id,
+                    adapterCreator: message.guild.voiceAdapterCreator,
+                    selfDeaf: true,
+                    selfMute: true
+                  });
+                }
+              }, 3000);
+            } else {
+              connection.destroy();
+            }
+          }
+        });
+        await entersState(connection, VoiceConnectionStatus.Ready, 20000);
+        return message.reply({ embeds: [embed("🔊 Voice AFK connected", "Joined " + channel + ". Use `+vc afk 24/7` to enable automatic reconnects.")] });
+      } catch (error) {
+        console.error("Voice connection error:", error);
+        return message.reply({ embeds: [embed("Voice connection failed", "Check my **Connect** permission and try again.")] });
+      }
+    }
+
+    if (args[2] === "24/7") {
+      const channelId = afkVoiceChannels.get(message.guild.id);
+      const channel = channelId && message.guild.channels.cache.get(channelId);
+      if (!channel || !channel.isVoiceBased()) {
+        return message.reply({ embeds: [embed("Set a voice channel first", "Use `+vc afk on #Voice-Channel` first.")] });
+      }
+      afkVoice24x7.add(message.guild.id);
+      return message.reply({ embeds: [embed("♾️ Voice AFK 24/7 enabled", "I will attempt to reconnect to " + channel + " after voice disconnects while the bot process is online.")] });
+    }
+
+    return message.reply({ embeds: [embed("Voice AFK", "Use `+vc afk on #voice-channel`, `+vc afk 24/7`, or `+vc afk off`.")] });
   }
 
   if (command === "+clear") {
