@@ -712,27 +712,34 @@ client.on("messageCreate", async message => {
     return message.reply({ embeds: [embed("🎵 Music commands", "`!music play song name`\n`!music stop`\n`!music bal [0-100]`")] });
   }
 
-  if (command === "!clear") {
+  if (command === "!clear" || command === "!purge") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageMessages)) {
-      return message.reply("You need Manage Messages permission.");
+      return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "You need **Manage Messages** permission to purge messages.")] });
     }
 
     const amount = Number(args[1]);
-
-    if (!Number.isInteger(amount) || amount < 1 || amount > 100) {
-      return message.reply("Use `!clear 1` to `!clear 100`.");
+    if (!Number.isInteger(amount) || amount < 1 || amount > 300) {
+      return message.reply({ embeds: [embed("<a:config:1581298831260254241> Purge usage", "Use !purge 1 to !purge 300. You can also use !clear.")] });
     }
 
-    const deleted = await message.channel.bulkDelete(amount + 1, true);
-    const removed = Math.max(0, deleted.size - 1);
-    sendLog(message.guild, "<:caze_wrench:1581597032752087101> Moderation • Messages cleared",
+    await message.delete().catch(() => {});
+    let removed = 0;
+    let remaining = amount;
+    while (remaining > 0) {
+      const batchSize = Math.min(100, remaining);
+      const batch = await message.channel.messages.fetch({ limit: batchSize });
+      if (!batch.size) break;
+      const deleted = await message.channel.bulkDelete(batch, true);
+      removed += deleted.size;
+      remaining -= batch.size;
+      if (batch.size < batchSize) break;
+    }
+
+    sendLog(message.guild, "<:caze_wrench:1581597032752087101> Moderation • Messages purged",
       "**Moderator:** " + message.author.tag + " (" + message.author.id + ")\n" +
       "**Channel:** " + message.channel + "\n**Messages deleted:** " + removed);
-    const notice = await message.channel.send(
-      `Deleted ${removed} messages.`
-    );
-
-    setTimeout(() => notice.delete().catch(() => {}), 4000);
+    const notice = await message.channel.send({ embeds: [embed("<:green_check:1581300414131867779> Purge completed", "Deleted **" + removed + "** messages.")] });
+    setTimeout(() => notice.delete().catch(() => {}), 5000);
     return;
   }
 
