@@ -50,6 +50,7 @@ const welcomeChannels = new Map();
 const logChannels = new Map();
 const logsEnabled = new Set();
 const cooldowns = new Map();
+const imageCooldowns = new Map();
 const musicQueues = new Map();
 const musicPlayers = new Map();
 const musicVolumes = new Map();
@@ -652,7 +653,8 @@ client.on("messageCreate", async message => {
         emoji: "<:amethyst:1581300245575372811>",
         commands: [
           ["!ai on", "Enable AI chat. Administrator only."],
-          ["!ai off", "Disable AI chat. Administrator only."]
+          ["!ai off", "Disable AI chat. Administrator only."],
+          ["!make images <prompt>", "Generate an AI image. Available to all members; 60-second per-user cooldown."]
         ]
       },
       {
@@ -797,6 +799,41 @@ client.on("messageCreate", async message => {
           .setTimestamp()
       ]
     });
+  }
+
+  if (command === "!make" && (args[1] || "").toLowerCase() === "images") {
+    const prompt = message.content.trim().replace(/^!make\\s+images\\s*/i, "").trim();
+    if (!prompt) return message.reply({ embeds: [embed("<:amethyst:1581300245575372811> AI Image Generator", "Use `!make images Naruto` or `!make images a samurai under a red moon`.")] });
+    if (prompt.length > 1500) return message.reply({ embeds: [embed("Prompt too long", "Keep your image description under 1,500 characters.")] });
+    if (!process.env.GEMINI_API_KEY) return message.reply({ embeds: [embed("Image generator unavailable", "The bot owner needs to add GEMINI_API_KEY in Railway Variables.")] });
+    const lastImage = imageCooldowns.get(message.author.id) || 0;
+    const waitMs = 60000 - (Date.now() - lastImage);
+    if (waitMs > 0) return message.reply({ embeds: [embed("Please wait", "You can generate another image in **" + Math.ceil(waitMs / 1000) + " seconds**.")] });
+    imageCooldowns.set(message.author.id, Date.now());
+    const status = await message.reply({ embeds: [embed("<a:config:1581298831260254241> Creating your image...", "Requested by " + message.author + "\\n**Prompt:** " + prompt.slice(0, 900) + "\\n\\nPlease wait while Gemini creates it.")] });
+    try {
+      await message.channel.sendTyping();
+      const result = await ai.models.generateContent({
+        model: "gemini-2.5-flash-image",
+        contents: "Create one high-quality image based on this request: " + prompt,
+        config: { responseModalities: ["TEXT", "IMAGE"] }
+      });
+      const parts = result.candidates?.[0]?.content?.parts || [];
+      const imagePart = parts.find(part => part.inlineData?.data);
+      if (!imagePart) throw new Error(parts.find(part => part.text)?.text || "The image model returned no image. Try another prompt.");
+      const imageBuffer = Buffer.from(imagePart.inlineData.data, "base64");
+      if (imageBuffer.length > 7.5 * 1024 * 1024) throw new Error("The generated image is too large to upload to Discord.");
+      const ext = (imagePart.inlineData.mimeType || "image/png").includes("jpeg") ? "jpg" : "png";
+      await status.edit({
+        embeds: [embed("<:green_check:1581300414131867779> Image created", "**Prompt:** " + prompt.slice(0, 900) + "\\n**Created for:** " + message.author.tag)],
+        files: [{ attachment: imageBuffer, name: "empyre-ai-image." + ext }]
+      });
+    } catch (error) {
+      console.error("AI image generation failed:", error);
+      imageCooldowns.delete(message.author.id);
+      await status.edit({ embeds: [embed("<:red_x:1581997772964499490> Image generation failed", (error.message || "Unknown error").slice(0, 1500) + "\\n\\nTry again later or use a simpler prompt.")] }).catch(() => {});
+    }
+    return;
   }
 
   if (command === "!ai") {
