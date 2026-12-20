@@ -89,6 +89,22 @@ function antiNukeIsEnabled(guildId) {
   }
 }
 
+async function sendAntiNukeAttackNotification(guild, details) {
+  try {
+    const file = path.join(__dirname, "anti-nuke-notifications.json");
+    let settings = {};
+    try { settings = JSON.parse(fs.readFileSync(file, "utf8")); } catch (_) {}
+    const config = settings[guild.id];
+    if (!config || config.enabled !== true || !config.channelId) return;
+    const channel = await guild.channels.fetch(config.channelId).catch(() => null);
+    if (!channel || !channel.isTextBased() || !channel.isSendable()) return;
+    await channel.send({ embeds: [embed("<:red_x:1581997772964499490> ANTI-NUKE ATTACK DETECTED",
+      "**Attacker:** " + details.attacker + "\n**User ID:** " + details.userId +
+      "\n**Attack:** " + details.action + "\n**Result:** " + details.result +
+      "\n**Server:** " + guild.name)] });
+  } catch (error) { console.error("Anti-Nuke notification failed:", error); }
+}
+
 async function punishAntiNukeExecutor(guild, auditType, targetId, action) {
   if (!antiNukeIsEnabled(guild.id)) return;
   try {
@@ -102,11 +118,13 @@ async function punishAntiNukeExecutor(guild, auditType, targetId, action) {
     if (entry.executor.id === guild.ownerId || getAntiNukeWhitelist(guild.id).has(entry.executor.id)) return;
     const attacker = await guild.members.fetch(entry.executor.id).catch(() => null);
     if (!attacker || !attacker.bannable) {
+      await sendAntiNukeAttackNotification(guild, { attacker: entry.executor.tag, userId: entry.executor.id, action, result: "BAN FAILED - check bot permissions and role hierarchy" });
       sendLog(guild, "<:red_x:1581997772964499490> Anti-Nuke could not ban attacker",
         "**Executor:** " + entry.executor.tag + " (" + entry.executor.id + ")\n**Action:** " + action + "\nCheck Ban Members permission and bot role hierarchy.");
       return;
     }
     await attacker.ban({ reason: "Eᴍᴘʏʀᴇ Anti-Nuke: unauthorized " + action });
+    await sendAntiNukeAttackNotification(guild, { attacker: entry.executor.tag, userId: entry.executor.id, action, result: "ATTACKER BANNED" });
     sendLog(guild, "<:green_check:1581300414131867779> Anti-Nuke attacker banned",
       "**Attacker:** " + entry.executor.tag + " (" + entry.executor.id + ")\n**Action:** " + action);
   } catch (error) {
@@ -377,6 +395,31 @@ client.on("messageCreate", async message => {
     );
   }
 
+
+  // Owner-only Anti-Nuke attack notification settings.
+  const notificationParts = message.content.trim().split(/\s+/);
+  if (notificationParts.slice(0, 4).join(" ").toLowerCase() === "&antinuke attack notification") {
+    if (message.author.id !== message.guild.ownerId) {
+      return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Only the actual server owner can configure Anti-Nuke notifications.")] });
+    }
+    const file = path.join(__dirname, "anti-nuke-notifications.json");
+    let data = {};
+    try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch (_) {}
+    const sub = (notificationParts[4] || "").toLowerCase();
+    if (sub === "on" || sub === "off") {
+      const current = data[message.guild.id] || {};
+      if (!current.channelId) return message.reply({ embeds: [embed("Notification channel missing", "First set a channel with &antinuke attack notification #channel.")] });
+      data[message.guild.id] = { ...current, enabled: sub === "on" };
+      fs.writeFileSync(file, JSON.stringify(data, null, 2));
+      return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Anti-Nuke notifications", "Attack notifications are now **" + sub.toUpperCase() + "** in <#" + current.channelId + ">.")] });
+    }
+    const channel = message.mentions.channels.first() || message.guild.channels.cache.find(ch => ch.name.toLowerCase() === (notificationParts[4] || "").replace(/^#/, "").toLowerCase());
+    if (!channel || !channel.isTextBased() || !channel.isSendable()) return message.reply({ embeds: [embed("Invalid channel", "Use &antinuke attack notification #channel, &antinuke attack notification on, or &antinuke attack notification off.")] });
+    const current = data[message.guild.id] || {};
+    data[message.guild.id] = { ...current, channelId: channel.id, enabled: current.enabled === true };
+    fs.writeFileSync(file, JSON.stringify(data, null, 2));
+    return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Notification channel saved", "Anti-Nuke attack alerts will be sent to " + channel + ".\nUse &antinuke attack notification on to enable alerts.")] });
+  }
 
   // Owner-only Anti-Nuke control. This stores the requested mode per server.
   const ANTI_NUKE_SETTINGS_FILE = path.join(__dirname, "anti-nuke-settings.json");
