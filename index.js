@@ -12,7 +12,8 @@ const client = new Client({
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
-    GatewayIntentBits.GuildMembers
+    GatewayIntentBits.GuildMembers,
+  GatewayIntentBits.GuildModeration
   ]
 });
 
@@ -22,6 +23,7 @@ const ai = new GoogleGenAI({
 
 const aiEnabled = new Set();
 const welcomeChannels = new Map();
+const logChannels = new Map();
 const cooldowns = new Map();
 
 const PREFIX = "+";
@@ -60,6 +62,40 @@ client.on("guildMemberAdd", async member => {
   }).catch(console.error);
 });
 
+function sendLog(guild, title, description) {
+  const channelId = logChannels.get(guild.id);
+  if (!channelId) return;
+  const channel = guild.channels.cache.get(channelId);
+  if (!channel || !channel.isTextBased()) return;
+  channel.send({ embeds: [embed(title, description)] }).catch(console.error);
+}
+
+client.on("messageDelete", message => {
+  if (!message.guild || message.author?.bot) return;
+  sendLog(message.guild, "🗑️ Message deleted", "**Author:** " + (message.author ? message.author.tag : "Unknown") + "\\n**Channel:** " + message.channel + "\\n**Content:** " + (message.content || "Unavailable").slice(0, 1500));
+});
+
+client.on("messageUpdate", (oldMessage, newMessage) => {
+  if (!oldMessage.guild || oldMessage.author?.bot || oldMessage.content === newMessage.content) return;
+  sendLog(oldMessage.guild, "✏️ Message edited", "**Author:** " + (newMessage.author?.tag || "Unknown") + "\\n**Channel:** " + newMessage.channel + "\\n**Before:** " + (oldMessage.content || "Unavailable").slice(0, 700) + "\\n**After:** " + (newMessage.content || "Unavailable").slice(0, 700));
+});
+
+client.on("guildMemberAdd", member => {
+  sendLog(member.guild, "📥 Member joined", member.user.tag + " joined. Member count: " + member.guild.memberCount);
+});
+
+client.on("guildMemberRemove", member => {
+  sendLog(member.guild, "📤 Member left", member.user.tag + " left the server.");
+});
+
+client.on("guildBanAdd", ban => {
+  sendLog(ban.guild, "🔨 Member banned", ban.user.tag + " was banned.");
+});
+
+client.on("guildBanRemove", ban => {
+  sendLog(ban.guild, "♻️ Member unbanned", ban.user.tag + " was unbanned.");
+});
+
 client.on("messageCreate", async message => {
   if (!message.guild || message.author.bot) return;
 
@@ -78,7 +114,10 @@ client.on("messageCreate", async message => {
             "`+ai off` — Disable AI (admin)",
             "`+clear 10` — Delete messages (manage messages)",
             "`+welcome on` — Set this channel as welcome channel",
-            "`+welcome off` — Disable welcome messages"
+            "`+welcome off` — Disable welcome messages",
+            "`+logs #channel` — Set the log channel",
+            "`+logs on` — Enable server logs",
+            "`+logs off` — Disable server logs"
           ].join("\n")
         )
       ]
@@ -136,6 +175,35 @@ client.on("messageCreate", async message => {
     }
 
     return message.reply("Use `+welcome on` or `+welcome off`.");
+  }
+
+  if (command === "+logs") {
+    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
+      return message.reply({ embeds: [embed("🔒 Permission denied", "You need **Manage Server** permission.")] });
+    }
+
+    if (args[1] === "on") {
+      if (!logChannels.has(message.guild.id)) {
+        return message.reply({ embeds: [embed("❗ Logs not configured", "First set a channel with `+logs #channel`.")] });
+      }
+      return message.reply({ embeds: [embed("✅ Server logs enabled", "Log channel: <#" + logChannels.get(message.guild.id) + ">")] });
+    }
+
+    if (args[1] === "off") {
+      logChannels.delete(message.guild.id);
+      return message.reply({ embeds: [embed("🔕 Server logs disabled", "Logging has been turned off.")] });
+    }
+
+    const target = message.mentions.channels.first()
+      || message.guild.channels.cache.find(c => c.isTextBased() && c.name.toLowerCase() === args.slice(1).join("-").toLowerCase())
+      || message.guild.channels.cache.find(c => c.isTextBased() && c.name.toLowerCase() === args.slice(1).join(" ").toLowerCase());
+
+    if (target && target.isTextBased()) {
+      logChannels.set(message.guild.id, target.id);
+      return message.reply({ embeds: [embed("📋 Log channel set", "Server logs will be sent to " + target + ". Now use `+logs on` to enable them.")] });
+    }
+
+    return message.reply({ embeds: [embed("Logs setup", "Use `+logs #channel`, `+logs on`, or `+logs off`.")] });
   }
 
   if (command === "+clear") {
