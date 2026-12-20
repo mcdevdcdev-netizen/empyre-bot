@@ -222,13 +222,13 @@ client.on("voiceStateUpdate", (oldState, newState) => {
 
   if (!before && after) {
     sendLog(guild, "<a:online:1581298615928885379> Voice channel joined",
-      "**Member:** " + member.user.tag + " (" + member.id + ")\\n**Channel:** " + after + " (" + after.id + ")");
+      "**Member:** " + member.user.tag + " (" + member.id + ")\n**Channel:** " + after + " (" + after.id + ")");
   } else if (before && !after) {
     sendLog(guild, "<a:offline:1581298590016344134> Voice channel left",
-      "**Member:** " + member.user.tag + " (" + member.id + ")\\n**Channel:** " + before.name + " (" + before.id + ")");
+      "**Member:** " + member.user.tag + " (" + member.id + ")\n**Channel:** " + before.name + " (" + before.id + ")");
   } else if (before && after) {
     sendLog(guild, "<a:config:1581298831260254241> Voice channel switched",
-      "**Member:** " + member.user.tag + " (" + member.id + ")\\n**From:** " + before + "\\n**To:** " + after);
+      "**Member:** " + member.user.tag + " (" + member.id + ")\n**From:** " + before + "\n**To:** " + after);
   }
 });
 
@@ -292,7 +292,7 @@ client.on("messageCreate", async message => {
   if (command.startsWith(PREFIX)) {
     sendLog(
       message.guild,
-      "📜 Command used",
+      " <a:article_gif:1581998449178714226> Command used",
       "**User:** " + message.author.tag + " (" + message.author.id + ")\n" +
       "**Channel:** " + message.channel + "\n" +
       "**Command:** `" + message.content.slice(0, 1500) + "`"
@@ -498,20 +498,20 @@ client.on("messageCreate", async message => {
 
   if (command === "!logs") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
-      return message.reply({ embeds: [embed("🔒 Permission denied", "You need **Manage Server** permission.")] });
+      return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "You need **Manage Server** permission.")] });
     }
 
     if (args[1] === "on") {
       if (!logChannels.has(message.guild.id)) {
-        return message.reply({ embeds: [embed("❗ Logs not configured", "First set a channel with `!logs #channel`.")] });
+        return message.reply({ embeds: [embed("<a:config:1581298831260254241> Logs not configured", "First set a channel with `!logs #channel`.")] });
       }
       logsEnabled.add(message.guild.id);
-      return message.reply({ embeds: [embed("✅ Server logs enabled", "Log channel: <#" + logChannels.get(message.guild.id) + ">")] });
+      return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Server logs enabled", "Log channel: <#" + logChannels.get(message.guild.id) + ">")] });
     }
 
     if (args[1] === "off") {
       logsEnabled.delete(message.guild.id);
-      return message.reply({ embeds: [embed("🔕 Server logs disabled", "Logging has been turned off.")] });
+      return message.reply({ embeds: [embed("<:statusdown:1581998344547336264> Server logs disabled", "Logging has been turned off.")] });
     }
 
     const target = message.mentions.channels.first()
@@ -520,15 +520,15 @@ client.on("messageCreate", async message => {
 
     if (target && target.isTextBased()) {
       logChannels.set(message.guild.id, target.id);
-      return message.reply({ embeds: [embed("📋 Log channel set", "Server logs will be sent to " + target + ". Now use `!logs on` to enable them.")] });
+      return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Log channel set", "Server logs will be sent to " + target + ". Now use `!logs on` to enable them.")] });
     }
 
-    return message.reply({ embeds: [embed("Logs setup", "Use `!logs #channel`, `!logs on`, or `!logs off`.")] });
+    return message.reply({ embeds: [embed("<a:config:1581298831260254241> Logs setup", "Use `!logs #channel`, `!logs on`, or `!logs off`.")] });
   }
 
   if (command === "!vc") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.MoveMembers)) {
-      return message.reply({ embeds: [embed("🔒 Permission denied", "You need **Move Members** permission to control the bot's voice connection.")] });
+      return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "You need **Move Members** permission to control the bot's voice connection.")] });
     }
 
     if (args[1] !== "afk") {
