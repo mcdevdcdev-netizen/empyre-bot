@@ -75,6 +75,19 @@ const musicCurrent = new Map();
 const musicLoop = new Map();
 const musicTextChannels = new Map();
 const musicStarting = new Set();
+const intentionalChannelDeletes = new Set();
+const restoringChannels = new Set();
+const restoringRoles = new Set();
+
+function antiNukeIsEnabled(guildId) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-nuke-settings.json"), "utf8"));
+    return saved[guildId] === true;
+  } catch (_) {
+    return false;
+  }
+}
+
 
 async function resolveYouTubeTracks(query) {
   if (/^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)\//i.test(query)) {
@@ -213,9 +226,52 @@ client.on("channelCreate", channel => {
     "**Channel:** " + channel.name + " (" + channel.id + ")\n**Type:** " + channel.type);
 });
 
-client.on("channelDelete", channel => {
-  if (channel.guild) sendLog(channel.guild, "<:statusdown:1581998344547336264> Channel deleted",
+client.on("channelDelete", async channel => {
+  if (!channel.guild) return;
+  sendLog(channel.guild, "<:statusdown:1581998344547336264> Channel deleted",
     "**Channel:** " + channel.name + " (" + channel.id + ")");
+
+  // Ignore ticket channels intentionally deleted by the ticket system.
+  if (intentionalChannelDeletes.has(channel.id)) {
+    intentionalChannelDeletes.delete(channel.id);
+    return;
+  }
+  if (!antiNukeIsEnabled(channel.guild.id) || restoringChannels.has(channel.id)) return;
+
+  restoringChannels.add(channel.id);
+  try {
+    const options = {
+      name: channel.name,
+      type: channel.type,
+      reason: "Eᴍᴘʏʀᴇ Anti-Nuke: automatically restore deleted channel",
+      permissionOverwrites: channel.permissionOverwrites.cache.map(overwrite => ({
+        id: overwrite.id,
+        allow: overwrite.allow.bitfield.toString(),
+        deny: overwrite.deny.bitfield.toString(),
+        type: overwrite.type
+      }))
+    };
+    if (channel.parent && channel.guild.channels.cache.has(channel.parentId)) options.parent = channel.parentId;
+    if ("topic" in channel && channel.topic) options.topic = channel.topic;
+    if ("nsfw" in channel) options.nsfw = channel.nsfw;
+    if ("rateLimitPerUser" in channel) options.rateLimitPerUser = channel.rateLimitPerUser;
+    if ("bitrate" in channel && channel.bitrate) options.bitrate = channel.bitrate;
+    if ("userLimit" in channel) options.userLimit = channel.userLimit;
+    if ("rtcRegion" in channel && channel.rtcRegion) options.rtcRegion = channel.rtcRegion;
+    if ("videoQualityMode" in channel && channel.videoQualityMode) options.videoQualityMode = channel.videoQualityMode;
+
+    const restored = await channel.guild.channels.create(options);
+    if (Number.isInteger(channel.rawPosition)) await restored.setPosition(channel.rawPosition).catch(() => {});
+    sendLog(channel.guild, "<:green_check:1581300414131867779> Channel recovered",
+      "**Restored:** " + restored.name + " (" + restored.id + ")\n**Original ID:** " + channel.id);
+  } catch (error) {
+    console.error("Anti-Nuke channel recovery failed:", error);
+    sendLog(channel.guild, "<:red_x:1581997772964499490> Channel recovery failed",
+      "**Channel:** " + channel.name + "\n**Reason:** " + (error.message || "Unknown error") +
+      "\nCheck that I have Manage Channels permission.");
+  } finally {
+    restoringChannels.delete(channel.id);
+  }
 });
 
 client.on("channelUpdate", (oldChannel, newChannel) => {
@@ -231,8 +287,31 @@ client.on("roleCreate", role => {
   sendLog(role.guild, "<:green_check:1581300414131867779> Role created", "**Role:** " + role.name + " (" + role.id + ")");
 });
 
-client.on("roleDelete", role => {
+client.on("roleDelete", async role => {
   sendLog(role.guild, "<:statusdown:1581998344547336264> Role deleted", "**Role:** " + role.name + " (" + role.id + ")");
+  if (!antiNukeIsEnabled(role.guild.id) || role.managed || role.id === role.guild.id || restoringRoles.has(role.id)) return;
+
+  restoringRoles.add(role.id);
+  try {
+    const restored = await role.guild.roles.create({
+      name: role.name,
+      color: role.color,
+      hoist: role.hoist,
+      mentionable: role.mentionable,
+      permissions: role.permissions.bitfield,
+      reason: "Eᴍᴘʏʀᴇ Anti-Nuke: automatically restore deleted role"
+    });
+    await restored.setPosition(role.rawPosition).catch(() => {});
+    sendLog(role.guild, "<:green_check:1581300414131867779> Role recovered",
+      "**Restored:** " + restored.name + " (" + restored.id + ")\n**Original ID:** " + role.id);
+  } catch (error) {
+    console.error("Anti-Nuke role recovery failed:", error);
+    sendLog(role.guild, "<:red_x:1581997772964499490> Role recovery failed",
+      "**Role:** " + role.name + "\n**Reason:** " + (error.message || "Unknown error") +
+      "\nCheck that I have Manage Roles permission and its role is high enough.");
+  } finally {
+    restoringRoles.delete(role.id);
+  }
 });
 
 client.on("roleUpdate", (oldRole, newRole) => {
@@ -597,7 +676,8 @@ client.on("messageCreate", async message => {
     if (sub === "close") {
       if (!isSupport && message.author.id !== ownerId) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only the ticket owner or support staff can close it.")] });
       await message.channel.send({ embeds: [ticketEmbed("<:statusdown:1581998344547336264> Ticket closed", "Closed by " + message.author + ". This ticket will be deleted in 5 seconds.")] });
-      setTimeout(() => message.channel.delete("Ticket closed and deleted").catch(error => console.error("Ticket close delete failed:", error)), 5000);
+      intentionalChannelDeletes.add(message.channel.id);
+      setTimeout(() => message.channel.delete("Ticket closed and deleted").catch(error => { intentionalChannelDeletes.delete(message.channel.id); console.error("Ticket close delete failed:", error); }), 5000);
       return;
     }
     if (sub === "reopen") {
@@ -608,7 +688,8 @@ client.on("messageCreate", async message => {
     if (sub === "delete") {
       if (!isSupport) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only support staff can delete tickets.")] });
       await message.channel.send({ embeds: [ticketEmbed("Ticket deleting", "This channel will be deleted in 5 seconds.")] });
-      setTimeout(() => message.channel.delete("Ticket deleted by support").catch(() => {}), 5000);
+      intentionalChannelDeletes.add(message.channel.id);
+      setTimeout(() => message.channel.delete("Ticket deleted by support").catch(() => { intentionalChannelDeletes.delete(message.channel.id); }), 5000);
       return;
     }
     if (sub === "add" || sub === "remove") {
@@ -798,7 +879,8 @@ client.on("interactionCreate", async interaction => {
     const ownerId = channel.topic.split(":")[1];
     if (!isSupport && interaction.user.id !== ownerId) return interaction.reply({ embeds: [ticketEmbed("Permission denied", "Only the ticket owner or support staff can close it.")], ephemeral: true });
     await interaction.reply({ embeds: [ticketEmbed("<:statusdown:1581998344547336264> Ticket closed", "Closed by " + interaction.user + ". This ticket will be deleted in 5 seconds.")] });
-    setTimeout(() => channel.delete("Ticket closed and deleted").catch(error => console.error("Ticket button close delete failed:", error)), 5000);
+    intentionalChannelDeletes.add(channel.id);
+    setTimeout(() => channel.delete("Ticket closed and deleted").catch(error => { intentionalChannelDeletes.delete(channel.id); console.error("Ticket button close delete failed:", error); }), 5000);
     return;
   }
 
