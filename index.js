@@ -37,7 +37,10 @@ function embed(title, description) {
 
 client.once("ready", () => {
   console.log(`Logged in as ${client.user.tag}`);
-  client.user.setActivity("+help | Eᴍᴘʏʀᴇ Bot");
+  client.user.setPresence({
+    status: "dnd",
+    activities: [{ name: "+help | Eᴍᴘʏʀᴇ Bot" }]
+  });
 });
 
 client.on("guildMemberAdd", async member => {
