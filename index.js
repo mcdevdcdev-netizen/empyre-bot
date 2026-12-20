@@ -2,6 +2,7 @@ const {
   Client,
   GatewayIntentBits,
   PermissionsBitField,
+  AuditLogEvent,
   EmbedBuilder,
   ActionRowBuilder,
   StringSelectMenuBuilder,
@@ -87,6 +88,39 @@ function antiNukeIsEnabled(guildId) {
     return false;
   }
 }
+
+async function punishAntiNukeExecutor(guild, auditType, targetId, action) {
+  if (!antiNukeIsEnabled(guild.id)) return;
+  try {
+    let entry = null;
+    for (let attempt = 0; attempt < 4 && !entry; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 700));
+      const logs = await guild.fetchAuditLogs({ type: auditType, limit: 8 });
+      entry = logs.entries.find(e => e.target?.id === targetId && Date.now() - e.createdTimestamp < 20000) || null;
+    }
+    if (!entry?.executor || entry.executor.id === client.user.id) return;
+    if (entry.executor.id === guild.ownerId || getAntiNukeWhitelist(guild.id).has(entry.executor.id)) return;
+    const attacker = await guild.members.fetch(entry.executor.id).catch(() => null);
+    if (!attacker || !attacker.bannable) {
+      sendLog(guild, "<:red_x:1581997772964499490> Anti-Nuke could not ban attacker",
+        "**Executor:** " + entry.executor.tag + " (" + entry.executor.id + ")\n**Action:** " + action + "\nCheck Ban Members permission and bot role hierarchy.");
+      return;
+    }
+    await attacker.ban({ reason: "Eᴍᴘʏʀᴇ Anti-Nuke: unauthorized " + action });
+    sendLog(guild, "<:green_check:1581300414131867779> Anti-Nuke attacker banned",
+      "**Attacker:** " + entry.executor.tag + " (" + entry.executor.id + ")\n**Action:** " + action);
+  } catch (error) {
+    console.error("Anti-Nuke enforcement failed:", error);
+    sendLog(guild, "<:red_x:1581997772964499490> Anti-Nuke enforcement error", "**Action:** " + action + "\n**Reason:** " + (error.message || "Unknown error"));
+  }
+}
+function getAntiNukeWhitelist(guildId) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-nuke-whitelist.json"), "utf8"));
+    return new Set(saved[guildId] || []);
+  } catch (_) { return new Set(); }
+}
+
 
 
 async function resolveYouTubeTracks(query) {
@@ -228,6 +262,7 @@ client.on("channelCreate", channel => {
 
 client.on("channelDelete", async channel => {
   if (!channel.guild) return;
+  await punishAntiNukeExecutor(channel.guild, AuditLogEvent.ChannelDelete, channel.id, "channel deletion");
   sendLog(channel.guild, "<:statusdown:1581998344547336264> Channel deleted",
     "**Channel:** " + channel.name + " (" + channel.id + ")");
 
@@ -276,6 +311,7 @@ client.on("channelDelete", async channel => {
 
 client.on("channelUpdate", (oldChannel, newChannel) => {
   if (!newChannel.guild) return;
+  await punishAntiNukeExecutor(newChannel.guild, AuditLogEvent.ChannelUpdate, newChannel.id, "channel modification");
   const changes = [];
   if (oldChannel.name !== newChannel.name) changes.push("**Name:** " + oldChannel.name + " → " + newChannel.name);
   if (oldChannel.parentId !== newChannel.parentId) changes.push("**Category:** updated");
@@ -288,7 +324,8 @@ client.on("roleCreate", role => {
 });
 
 client.on("roleDelete", async role => {
-  sendLog(role.guild, "<:statusdown:1581998344547336264> Role deleted", "**Role:** " + role.name + " (" + role.id + ")");
+  sendLog(role.guild,
+  await punishAntiNukeExecutor(role.guild, AuditLogEvent.RoleDelete, role.id, "role deletion"); "<:statusdown:1581998344547336264> Role deleted", "**Role:** " + role.name + " (" + role.id + ")");
   if (!antiNukeIsEnabled(role.guild.id) || role.managed || role.id === role.guild.id || restoringRoles.has(role.id)) return;
 
   restoringRoles.add(role.id);
@@ -316,6 +353,7 @@ client.on("roleDelete", async role => {
 
 client.on("roleUpdate", (oldRole, newRole) => {
   const changes = [];
+  await punishAntiNukeExecutor(newRole.guild, AuditLogEvent.RoleUpdate, newRole.id, "role modification");
   if (oldRole.name !== newRole.name) changes.push("**Name:** " + oldRole.name + " → " + newRole.name);
   if (oldRole.color !== newRole.color) changes.push("**Color:** updated");
   if (oldRole.permissions.bitfield !== newRole.permissions.bitfield) changes.push("**Permissions:** updated");
