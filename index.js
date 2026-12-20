@@ -327,7 +327,7 @@ client.on("channelDelete", async channel => {
   }
 });
 
-client.on("channelUpdate", (oldChannel, newChannel) => {
+client.on("channelUpdate", async (oldChannel, newChannel) => {
   if (!newChannel.guild) return;
   await punishAntiNukeExecutor(newChannel.guild, AuditLogEvent.ChannelUpdate, newChannel.id, "channel modification");
   const changes = [];
@@ -342,8 +342,8 @@ client.on("roleCreate", role => {
 });
 
 client.on("roleDelete", async role => {
-  sendLog(role.guild,
-  await punishAntiNukeExecutor(role.guild, AuditLogEvent.RoleDelete, role.id, "role deletion"); "<:statusdown:1581998344547336264> Role deleted", "**Role:** " + role.name + " (" + role.id + ")");
+  await punishAntiNukeExecutor(role.guild, AuditLogEvent.RoleDelete, role.id, "role deletion");
+  sendLog(role.guild, "<:statusdown:1581998344547336264> Role deleted", "**Role:** " + role.name + " (" + role.id + ")");
   if (!antiNukeIsEnabled(role.guild.id) || role.managed || role.id === role.guild.id || restoringRoles.has(role.id)) return;
 
   restoringRoles.add(role.id);
@@ -369,7 +369,7 @@ client.on("roleDelete", async role => {
   }
 });
 
-client.on("roleUpdate", (oldRole, newRole) => {
+client.on("roleUpdate", async (oldRole, newRole) => {
   const changes = [];
   await punishAntiNukeExecutor(newRole.guild, AuditLogEvent.RoleUpdate, newRole.id, "role modification");
   if (oldRole.name !== newRole.name) changes.push("**Name:** " + oldRole.name + " → " + newRole.name);
@@ -398,7 +398,7 @@ client.on("messageCreate", async message => {
 
   // Owner-only Anti-Nuke attack notification settings.
   const notificationParts = message.content.trim().split(/\s+/);
-  if (notificationParts.slice(0, 4).join(" ").toLowerCase() === "&antinuke attack notification") {
+  if (notificationParts.slice(0, 4).join(" ").toLowerCase() === "!antinuke attack notification") {
     if (message.author.id !== message.guild.ownerId) {
       return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Only the actual server owner can configure Anti-Nuke notifications.")] });
     }
@@ -408,17 +408,17 @@ client.on("messageCreate", async message => {
     const sub = (notificationParts[4] || "").toLowerCase();
     if (sub === "on" || sub === "off") {
       const current = data[message.guild.id] || {};
-      if (!current.channelId) return message.reply({ embeds: [embed("Notification channel missing", "First set a channel with &antinuke attack notification #channel.")] });
+      if (!current.channelId) return message.reply({ embeds: [embed("Notification channel missing", "First set a channel with !antinuke attack notification #channel.")] });
       data[message.guild.id] = { ...current, enabled: sub === "on" };
       fs.writeFileSync(file, JSON.stringify(data, null, 2));
       return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Anti-Nuke notifications", "Attack notifications are now **" + sub.toUpperCase() + "** in <#" + current.channelId + ">.")] });
     }
     const channel = message.mentions.channels.first() || message.guild.channels.cache.find(ch => ch.name.toLowerCase() === (notificationParts[4] || "").replace(/^#/, "").toLowerCase());
-    if (!channel || !channel.isTextBased() || !channel.isSendable()) return message.reply({ embeds: [embed("Invalid channel", "Use &antinuke attack notification #channel, &antinuke attack notification on, or &antinuke attack notification off.")] });
+    if (!channel || !channel.isTextBased() || !channel.isSendable()) return message.reply({ embeds: [embed("Invalid channel", "Use !antinuke attack notification #channel, !antinuke attack notification on, or !antinuke attack notification off.")] });
     const current = data[message.guild.id] || {};
     data[message.guild.id] = { ...current, channelId: channel.id, enabled: current.enabled === true };
     fs.writeFileSync(file, JSON.stringify(data, null, 2));
-    return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Notification channel saved", "Anti-Nuke attack alerts will be sent to " + channel + ".\nUse &antinuke attack notification on to enable alerts.")] });
+    return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Notification channel saved", "Anti-Nuke attack alerts will be sent to " + channel + ".\nUse !antinuke attack notification on to enable alerts.")] });
   }
 
   // Owner-only Anti-Nuke control. This stores the requested mode per server.
