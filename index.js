@@ -554,7 +554,8 @@ client.on("messageCreate", async message => {
     const config = ticketConfigs.get(message.guild.id);
     const isAdmin = message.member.permissions.has(PermissionsBitField.Flags.ManageGuild);
     const isTicket = message.channel.topic && message.channel.topic.startsWith("empyre-ticket:");
-    const isSupport = config && (message.member.permissions.has(PermissionsBitField.Flags.ManageChannels) || message.member.roles.cache.has(config.supportRoleId));
+    const ticketSupportRoleId = isTicket ? message.channel.topic.split(":")[2] : config?.supportRoleId;
+    const isSupport = message.member.permissions.has(PermissionsBitField.Flags.ManageChannels) || (ticketSupportRoleId && message.member.roles.cache.has(ticketSupportRoleId));
 
     if (sub === "setup") {
       if (!isAdmin) return message.reply({ embeds: [ticketEmbed("Permission denied", "Manage Server permission is required.")] });
@@ -569,7 +570,7 @@ client.on("messageCreate", async message => {
     if (sub === "panel") {
       if (!isAdmin) return message.reply({ embeds: [ticketEmbed("Permission denied", "Manage Server permission is required.")] });
       if (!config) return message.reply({ embeds: [ticketEmbed("Setup required", "First run `!ticket setup @SupportRole`.")] });
-      const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("empyre_ticket_open").setLabel("Create Ticket").setStyle(ButtonStyle.Primary));
+      const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("empyre_ticket_open:" + config.categoryId + ":" + config.supportRoleId).setLabel("Create Ticket").setStyle(ButtonStyle.Primary));
       return message.channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Eᴍᴘʏʀᴇ SUPPORT TICKETS", "Need help? Press **Create Ticket** below to open a private channel.\n\n<:1stplace:1581299164925665381> Explain your issue clearly.\n<:ms_statusup:1581298354539733153> Our support team will respond as soon as possible.\n<:green_check:1581300414131867779> Only you and the support team can view your ticket.")], components: [row] });
     }
     if (!isTicket) return message.reply({ embeds: [ticketEmbed("Ticket commands", "`!ticket setup @SupportRole` — Configure (Admin)\n`!ticket panel` — Post panel (Admin)\nInside a ticket: `!ticket claim`, `!ticket close`, `!ticket reopen`, `!ticket add @member`, `!ticket remove @member`, `!ticket delete`.")] });
@@ -867,10 +868,10 @@ client.once("ready", async () => {
 
 
 client.on("interactionCreate", async interaction => {
-  if (interaction.isButton() && interaction.customId === "empyre_ticket_open") {
+  if (interaction.isButton() && interaction.customId.startsWith("empyre_ticket_open:")) {
     const guild = interaction.guild;
-    const config = ticketConfigs.get(guild.id);
-    if (!config) return interaction.reply({ embeds: [ticketEmbed("Ticket setup missing", "Ask an admin to run `!ticket setup @SupportRole`.")], ephemeral: true });
+    const [, categoryId, supportRoleId] = interaction.customId.split(":");
+    const config = { categoryId, supportRoleId };
     const existing = guild.channels.cache.find(c => c.topic && c.topic.startsWith("empyre-ticket:" + interaction.user.id + ":"));
     if (existing) return interaction.reply({ embeds: [ticketEmbed("You already have a ticket", "Your ticket: " + existing)], ephemeral: true });
     const category = guild.channels.cache.get(config.categoryId);
@@ -881,7 +882,7 @@ client.on("interactionCreate", async interaction => {
       const username = interaction.user.username.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 18) || "member";
       const channel = await guild.channels.create({
         name: "ticket-" + username, type: 0, parent: category.id,
-        topic: "empyre-ticket:" + interaction.user.id + ":" + interaction.user.username,
+        topic: "empyre-ticket:" + interaction.user.id + ":" + role.id + ":" + interaction.user.username,
         permissionOverwrites: [
           { id: guild.roles.everyone.id, deny: [PermissionsBitField.Flags.ViewChannel] },
           { id: interaction.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.ReadMessageHistory, PermissionsBitField.Flags.AttachFiles] },
@@ -905,7 +906,8 @@ client.on("interactionCreate", async interaction => {
     const channel = interaction.channel;
     if (!channel?.topic?.startsWith("empyre-ticket:")) return interaction.reply({ content: "This is not a ticket channel.", ephemeral: true });
     const config = ticketConfigs.get(interaction.guild.id);
-    const isSupport = interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels) || (config?.supportRoleId && interaction.member.roles.cache.has(config.supportRoleId));
+    const ticketSupportRoleId = channel.topic.split(":")[2];
+    const isSupport = interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels) || (ticketSupportRoleId && interaction.member.roles.cache.has(ticketSupportRoleId));
     if (interaction.customId === "empyre_ticket_claim") {
       if (!isSupport) return interaction.reply({ embeds: [ticketEmbed("Permission denied", "Only support staff can claim tickets.")], ephemeral: true });
       ticketClaims.set(channel.id, interaction.user.id);
