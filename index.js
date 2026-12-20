@@ -52,6 +52,23 @@ const afkVoice24x7 = new Set();
 const musicQueues = new Map();
 const musicPlayers = new Map();
 const musicVolumes = new Map();
+const ticketConfigs = new Map();
+const ticketClaims = new Map();
+const fs = require("fs");
+const path = require("path");
+const TICKET_CONFIG_FILE = path.join(__dirname, "ticket-config.json");
+try {
+  const saved = JSON.parse(fs.readFileSync(TICKET_CONFIG_FILE, "utf8"));
+  for (const [guildId, config] of Object.entries(saved)) ticketConfigs.set(guildId, config);
+} catch (_) {}
+function saveTicketConfigs() {
+  fs.writeFileSync(TICKET_CONFIG_FILE, JSON.stringify(Object.fromEntries(ticketConfigs), null, 2));
+}
+function ticketEmbed(title, description) {
+  return new EmbedBuilder().setColor(0x7C4DFF).setTitle(title).setDescription(description)
+    .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Ticket Support" }).setTimestamp();
+}
+
 
 const DEFAULT_MUSIC_VOLUME = 60;
 const PREFIX = "!";
@@ -526,6 +543,63 @@ client.on("messageCreate", async message => {
     return message.reply({ embeds: [embed("<a:config:1581298831260254241> Logs setup", "Use `!logs #channel`, `!logs on`, or `!logs off`.")] });
   }
 
+
+  if (command === "!ticket") {
+    const sub = (args[1] || "").toLowerCase();
+    const config = ticketConfigs.get(message.guild.id);
+    const isAdmin = message.member.permissions.has(PermissionsBitField.Flags.ManageGuild);
+    const isTicket = message.channel.topic && message.channel.topic.startsWith("empyre-ticket:");
+    const isSupport = config && (message.member.permissions.has(PermissionsBitField.Flags.ManageChannels) || message.member.roles.cache.has(config.supportRoleId));
+
+    if (sub === "setup") {
+      if (!isAdmin) return message.reply({ embeds: [ticketEmbed("Permission denied", "Manage Server permission is required.")] });
+      const role = message.mentions.roles.first();
+      if (!role) return message.reply({ embeds: [ticketEmbed("Ticket setup", "Use `!ticket setup @SupportRole`. I will create a Tickets category if needed.")] });
+      let category = message.guild.channels.cache.find(c => c.type === 4 && c.name.toLowerCase() === "tickets");
+      if (!category) category = await message.guild.channels.create({ name: "Tickets", type: 4, reason: "Eᴍᴘʏʀᴇ ticket system setup" });
+      ticketConfigs.set(message.guild.id, { categoryId: category.id, supportRoleId: role.id });
+      saveTicketConfigs();
+      return message.reply({ embeds: [ticketEmbed("<:green_check:1581300414131867779> Ticket system configured", "Category: " + category.name + "\nSupport team: " + role + "\nNow run `!ticket panel` in the channel where members should open tickets.")] });
+    }
+    if (sub === "panel") {
+      if (!isAdmin) return message.reply({ embeds: [ticketEmbed("Permission denied", "Manage Server permission is required.")] });
+      if (!config) return message.reply({ embeds: [ticketEmbed("Setup required", "First run `!ticket setup @SupportRole`.")] });
+      const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("empyre_ticket_open").setLabel("Create Ticket").setStyle(ButtonStyle.Primary));
+      return message.channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Eᴍᴘʏʀᴇ SUPPORT TICKETS", "Need help? Press **Create Ticket** below to open a private channel.\n\n<:1stplace:1581299164925665381> Explain your issue clearly.\n<:ms_statusup:1581298354539733153> Our support team will respond as soon as possible.\n<:green_check:1581300414131867779> Only you and the support team can view your ticket.")], components: [row] });
+    }
+    if (!isTicket) return message.reply({ embeds: [ticketEmbed("Ticket commands", "`!ticket setup @SupportRole` — Configure (Admin)\n`!ticket panel` — Post panel (Admin)\nInside a ticket: `!ticket claim`, `!ticket close`, `!ticket reopen`, `!ticket add @member`, `!ticket remove @member`, `!ticket delete`.")] });
+    const ownerId = message.channel.topic.split(":")[1];
+    if (sub === "claim") {
+      if (!isSupport) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only support staff can claim tickets.")] });
+      ticketClaims.set(message.channel.id, message.author.id);
+      return message.channel.send({ embeds: [ticketEmbed("<:1stplace:1581299164925665381> Ticket claimed", "Claimed by " + message.author + ".")] });
+    }
+    if (sub === "close") {
+      if (!isSupport && message.author.id !== ownerId) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only the ticket owner or support staff can close it.")] });
+      await message.channel.permissionOverwrites.edit(ownerId, { ViewChannel: true, SendMessages: false }).catch(() => {});
+      return message.channel.send({ embeds: [ticketEmbed("<:statusdown:1581998344547336264> Ticket closed", "Closed by " + message.author + ". Support can use `!ticket reopen` or `!ticket delete`.")] });
+    }
+    if (sub === "reopen") {
+      if (!isSupport) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only support staff can reopen tickets.")] });
+      await message.channel.permissionOverwrites.edit(ownerId, { ViewChannel: true, SendMessages: true }).catch(() => {});
+      return message.channel.send({ embeds: [ticketEmbed("<:ms_statusup:1581298354539733153> Ticket reopened", "Reopened by " + message.author + ".")] });
+    }
+    if (sub === "delete") {
+      if (!isSupport) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only support staff can delete tickets.")] });
+      await message.channel.send({ embeds: [ticketEmbed("Ticket deleting", "This channel will be deleted in 5 seconds.")] });
+      setTimeout(() => message.channel.delete("Ticket deleted by support").catch(() => {}), 5000);
+      return;
+    }
+    if (sub === "add" || sub === "remove") {
+      const target = message.mentions.members.first();
+      if (!isSupport || !target) return message.reply({ embeds: [ticketEmbed("Usage", "Support staff: use `!ticket add @member` or `!ticket remove @member`.")] });
+      const allow = sub === "add";
+      await message.channel.permissionOverwrites.edit(target.id, { ViewChannel: allow, SendMessages: allow, ReadMessageHistory: allow }).catch(() => {});
+      return message.channel.send({ embeds: [ticketEmbed(allow ? "Member added" : "Member removed", target.user.tag + (allow ? " can access this ticket." : " no longer has access."))] });
+    }
+    return message.reply({ embeds: [ticketEmbed("Ticket commands", "`!ticket claim` • `!ticket close` • `!ticket reopen` • `!ticket add @member` • `!ticket remove @member` • `!ticket delete`")] });
+  }
+
   if (command === "!vc") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.MoveMembers)) {
       return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "You need **Move Members** permission to control the bot's voice connection.")] });
@@ -786,7 +860,59 @@ client.once("ready", async () => {
   }
 });
 
+
 client.on("interactionCreate", async interaction => {
+  if (interaction.isButton() && interaction.customId === "empyre_ticket_open") {
+    const guild = interaction.guild;
+    const config = ticketConfigs.get(guild.id);
+    if (!config) return interaction.reply({ embeds: [ticketEmbed("Ticket setup missing", "Ask an admin to run `!ticket setup @SupportRole`.")], ephemeral: true });
+    const existing = guild.channels.cache.find(c => c.topic && c.topic.startsWith("empyre-ticket:" + interaction.user.id + ":"));
+    if (existing) return interaction.reply({ embeds: [ticketEmbed("You already have a ticket", "Your ticket: " + existing)], ephemeral: true });
+    const category = guild.channels.cache.get(config.categoryId);
+    const role = guild.roles.cache.get(config.supportRoleId);
+    if (!category || !role) return interaction.reply({ embeds: [ticketEmbed("Ticket setup needs repair", "Ask an admin to run `!ticket setup @SupportRole` again.")], ephemeral: true });
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      const username = interaction.user.username.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 18) || "member";
+      const channel = await guild.channels.create({
+        name: "ticket-" + username, type: 0, parent: category.id,
+        topic: "empyre-ticket:" + interaction.user.id + ":" + interaction.user.username,
+        permissionOverwrites: [
+          { id: guild.roles.everyone.id, deny: [PermissionsBitField.Flags.ViewChannel] },
+          { id: interaction.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.ReadMessageHistory, PermissionsBitField.Flags.AttachFiles] },
+          { id: role.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.ReadMessageHistory, PermissionsBitField.Flags.ManageMessages] },
+          { id: client.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.ReadMessageHistory, PermissionsBitField.Flags.ManageChannels] }
+        ]
+      });
+      const controls = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("empyre_ticket_close").setLabel("Close Ticket").setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId("empyre_ticket_claim").setLabel("Claim").setStyle(ButtonStyle.Secondary)
+      );
+      await channel.send({ content: interaction.user.toString() + " " + role.toString(), embeds: [ticketEmbed("<a:config:1581298831260254241> Support ticket opened", "Hello " + interaction.user + "! Describe your issue below.\n\nSupport team: " + role + "\nUse the buttons below to close or claim this ticket.")], components: [controls] });
+      await interaction.editReply({ embeds: [ticketEmbed("<:green_check:1581300414131867779> Ticket created", "Your private ticket: " + channel)] });
+    } catch (error) {
+      console.error("Ticket creation failed:", error);
+      await interaction.editReply({ embeds: [ticketEmbed("Ticket creation failed", "Check that I have **Manage Channels** permission and access to the ticket category.")] });
+    }
+    return;
+  }
+  if (interaction.isButton() && (interaction.customId === "empyre_ticket_close" || interaction.customId === "empyre_ticket_claim")) {
+    const channel = interaction.channel;
+    if (!channel?.topic?.startsWith("empyre-ticket:")) return interaction.reply({ content: "This is not a ticket channel.", ephemeral: true });
+    const config = ticketConfigs.get(interaction.guild.id);
+    const isSupport = interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels) || (config?.supportRoleId && interaction.member.roles.cache.has(config.supportRoleId));
+    if (interaction.customId === "empyre_ticket_claim") {
+      if (!isSupport) return interaction.reply({ embeds: [ticketEmbed("Permission denied", "Only support staff can claim tickets.")], ephemeral: true });
+      ticketClaims.set(channel.id, interaction.user.id);
+      return interaction.reply({ embeds: [ticketEmbed("<:1stplace:1581299164925665381> Ticket claimed", "Claimed by " + interaction.user + ".")] });
+    }
+    const ownerId = channel.topic.split(":")[1];
+    if (!isSupport && interaction.user.id !== ownerId) return interaction.reply({ embeds: [ticketEmbed("Permission denied", "Only the ticket owner or support staff can close it.")], ephemeral: true });
+    await channel.permissionOverwrites.edit(ownerId, { ViewChannel: true, SendMessages: false }).catch(() => {});
+    await interaction.reply({ embeds: [ticketEmbed("<:statusdown:1581998344547336264> Ticket closed", "Closed by " + interaction.user + ". Support can use `!ticket reopen` or `!ticket delete`.")] });
+    return;
+  }
+
   if (!interaction.isChatInputCommand()) return;
   if (interaction.commandName !== "help") return;
 
