@@ -126,28 +126,74 @@ function sendLog(guild, title, description) {
 
 client.on("messageDelete", message => {
   if (!message.guild || message.author?.bot) return;
-  sendLog(message.guild, "🗑️ Message deleted", "**Author:** " + (message.author ? message.author.tag : "Unknown") + "\\n**Channel:** " + message.channel + "\\n**Content:** " + (message.content || "Unavailable").slice(0, 1500));
+  sendLog(message.guild, "<:statusdown:1581998344547336264> Message deleted",
+    "**Author:** " + (message.author ? message.author.tag + " (" + message.author.id + ")" : "Unknown") +
+    "\n**Channel:** " + message.channel +
+    "\n**Content:** " + (message.content || "Unavailable").slice(0, 1500));
 });
 
 client.on("messageUpdate", (oldMessage, newMessage) => {
   if (!oldMessage.guild || oldMessage.author?.bot || oldMessage.content === newMessage.content) return;
-  sendLog(oldMessage.guild, "✏️ Message edited", "**Author:** " + (newMessage.author?.tag || "Unknown") + "\\n**Channel:** " + newMessage.channel + "\\n**Before:** " + (oldMessage.content || "Unavailable").slice(0, 700) + "\\n**After:** " + (newMessage.content || "Unavailable").slice(0, 700));
+  sendLog(oldMessage.guild, "<:vm_announce:1581298965343899698> Message edited",
+    "**Author:** " + (newMessage.author?.tag || "Unknown") +
+    "\n**Channel:** " + newMessage.channel +
+    "\n**Before:** " + (oldMessage.content || "Unavailable").slice(0, 700) +
+    "\n**After:** " + (newMessage.content || "Unavailable").slice(0, 700));
 });
 
 client.on("guildMemberAdd", member => {
-  sendLog(member.guild, "📥 Member joined", member.user.tag + " joined. Member count: " + member.guild.memberCount);
+  sendLog(member.guild, "<a:online:1581298615928885379> Member joined",
+    "**Member:** " + member.user.tag + " (" + member.id + ")\n**Member count:** " + member.guild.memberCount);
 });
 
 client.on("guildMemberRemove", member => {
-  sendLog(member.guild, "📤 Member left", member.user.tag + " left the server.");
+  sendLog(member.guild, "<a:offline:1581298590016344134> Member left",
+    "**Member:** " + member.user.tag + " (" + member.id + ")");
 });
 
 client.on("guildBanAdd", ban => {
-  sendLog(ban.guild, "🔨 Member banned", ban.user.tag + " was banned.");
+  sendLog(ban.guild, "<:ddos:1581597380086726666> Member banned",
+    "**Member:** " + ban.user.tag + " (" + ban.user.id + ")");
 });
 
 client.on("guildBanRemove", ban => {
-  sendLog(ban.guild, "♻️ Member unbanned", ban.user.tag + " was unbanned.");
+  sendLog(ban.guild, "<:green_check:1581300414131867779> Member unbanned",
+    "**Member:** " + ban.user.tag + " (" + ban.user.id + ")");
+});
+
+client.on("channelCreate", channel => {
+  if (channel.guild) sendLog(channel.guild, "<a:config:1581298831260254241> Channel created",
+    "**Channel:** " + channel.name + " (" + channel.id + ")\n**Type:** " + channel.type);
+});
+
+client.on("channelDelete", channel => {
+  if (channel.guild) sendLog(channel.guild, "<:statusdown:1581998344547336264> Channel deleted",
+    "**Channel:** " + channel.name + " (" + channel.id + ")");
+});
+
+client.on("channelUpdate", (oldChannel, newChannel) => {
+  if (!newChannel.guild) return;
+  const changes = [];
+  if (oldChannel.name !== newChannel.name) changes.push("**Name:** " + oldChannel.name + " → " + newChannel.name);
+  if (oldChannel.parentId !== newChannel.parentId) changes.push("**Category:** updated");
+  if (oldChannel.topic !== newChannel.topic) changes.push("**Topic:** updated");
+  if (changes.length) sendLog(newChannel.guild, "<a:config:1581298831260254241> Channel updated", "**Channel:** " + newChannel + "\n" + changes.join("\n"));
+});
+
+client.on("roleCreate", role => {
+  sendLog(role.guild, "<:green_check:1581300414131867779> Role created", "**Role:** " + role.name + " (" + role.id + ")");
+});
+
+client.on("roleDelete", role => {
+  sendLog(role.guild, "<:statusdown:1581998344547336264> Role deleted", "**Role:** " + role.name + " (" + role.id + ")");
+});
+
+client.on("roleUpdate", (oldRole, newRole) => {
+  const changes = [];
+  if (oldRole.name !== newRole.name) changes.push("**Name:** " + oldRole.name + " → " + newRole.name);
+  if (oldRole.color !== newRole.color) changes.push("**Color:** updated");
+  if (oldRole.permissions.bitfield !== newRole.permissions.bitfield) changes.push("**Permissions:** updated");
+  if (changes.length) sendLog(newRole.guild, "<a:config:1581298831260254241> Role updated", "**Role:** " + newRole.name + "\n" + changes.join("\n"));
 });
 
 client.on("messageCreate", async message => {
@@ -161,8 +207,8 @@ client.on("messageCreate", async message => {
     sendLog(
       message.guild,
       "📜 Command used",
-      "**User:** " + message.author.tag + " (" + message.author.id + ")\\n" +
-      "**Channel:** " + message.channel + "\\n" +
+      "**User:** " + message.author.tag + " (" + message.author.id + ")\n" +
+      "**Channel:** " + message.channel + "\n" +
       "**Command:** `" + message.content.slice(0, 1500) + "`"
     );
   }
@@ -592,8 +638,12 @@ client.on("messageCreate", async message => {
     }
 
     const deleted = await message.channel.bulkDelete(amount + 1, true);
+    const removed = Math.max(0, deleted.size - 1);
+    sendLog(message.guild, "<:caze_wrench:1581597032752087101> Moderation • Messages cleared",
+      "**Moderator:** " + message.author.tag + " (" + message.author.id + ")\n" +
+      "**Channel:** " + message.channel + "\n**Messages deleted:** " + removed);
     const notice = await message.channel.send(
-      `Deleted ${Math.max(0, deleted.size - 1)} messages.`
+      `Deleted ${removed} messages.`
     );
 
     setTimeout(() => notice.delete().catch(() => {}), 4000);
