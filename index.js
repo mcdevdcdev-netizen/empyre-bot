@@ -589,8 +589,9 @@ client.on("messageCreate", async message => {
     }
     if (sub === "close") {
       if (!isSupport && message.author.id !== ownerId) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only the ticket owner or support staff can close it.")] });
-      await message.channel.permissionOverwrites.edit(ownerId, { ViewChannel: true, SendMessages: false }).catch(() => {});
-      return message.channel.send({ embeds: [ticketEmbed("<:statusdown:1581998344547336264> Ticket closed", "Closed by " + message.author + ". Support can use `!ticket reopen` or `!ticket delete`.")] });
+      await message.channel.send({ embeds: [ticketEmbed("<:statusdown:1581998344547336264> Ticket closed", "Closed by " + message.author + ". This ticket will be deleted in 5 seconds.")] });
+      setTimeout(() => message.channel.delete("Ticket closed and deleted").catch(error => console.error("Ticket close delete failed:", error)), 5000);
+      return;
     }
     if (sub === "reopen") {
       if (!isSupport) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only support staff can reopen tickets.")] });
@@ -848,8 +849,8 @@ client.on("interactionCreate", async interaction => {
     }
     const ownerId = channel.topic.split(":")[1];
     if (!isSupport && interaction.user.id !== ownerId) return interaction.reply({ embeds: [ticketEmbed("Permission denied", "Only the ticket owner or support staff can close it.")], ephemeral: true });
-    await channel.permissionOverwrites.edit(ownerId, { ViewChannel: true, SendMessages: false }).catch(() => {});
-    await interaction.reply({ embeds: [ticketEmbed("<:statusdown:1581998344547336264> Ticket closed", "Closed by " + interaction.user + ". Support can use `!ticket reopen` or `!ticket delete`.")] });
+    await interaction.reply({ embeds: [ticketEmbed("<:statusdown:1581998344547336264> Ticket closed", "Closed by " + interaction.user + ". This ticket will be deleted in 5 seconds.")] });
+    setTimeout(() => channel.delete("Ticket closed and deleted").catch(error => console.error("Ticket button close delete failed:", error)), 5000);
     return;
   }
 
