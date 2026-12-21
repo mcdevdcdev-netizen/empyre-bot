@@ -48,8 +48,14 @@ const ai = new GoogleGenAI({
 
 const aiEnabled = new Set();
 const welcomeChannels = new Map();
-const logChannels = new Map();
-const logsEnabled = new Set();
+const LOG_SETTINGS_FILE = path.join(__dirname, "logs-settings.json");
+let logSettings = {};
+try { logSettings = JSON.parse(fs.readFileSync(LOG_SETTINGS_FILE, "utf8")); } catch (_) { logSettings = {}; }
+function saveLogSettings() {
+  fs.writeFileSync(LOG_SETTINGS_FILE, JSON.stringify(logSettings, null, 2));
+}
+const logChannels = new Map(Object.entries(logSettings).filter(([, v]) => v && v.channelId).map(([id, v]) => [id, v.channelId]));
+const logsEnabled = new Set(Object.entries(logSettings).filter(([, v]) => v && v.enabled === true).map(([id]) => id));
 const cooldowns = new Map();
 const imageCooldowns = new Map();
 const musicQueues = new Map();
@@ -307,13 +313,19 @@ client.on("guildMemberAdd", async member => {
   }).catch(console.error);
 });
 
-function sendLog(guild, title, description) {
-  if (!logsEnabled.has(guild.id)) return;
+async function sendLog(guild, title, description) {
+  if (!guild || !logsEnabled.has(guild.id)) return;
   const channelId = logChannels.get(guild.id);
   if (!channelId) return;
-  const channel = guild.channels.cache.get(channelId);
-  if (!channel || !channel.isTextBased()) return;
-  channel.send({ embeds: [embed(title, description)] }).catch(console.error);
+  const channel = await guild.channels.fetch(channelId).catch(() => null);
+  if (!channel || !channel.isTextBased() || !channel.isSendable()) return;
+  const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
+  const perms = me && channel.permissionsFor(me);
+  if (!perms?.has(PermissionsBitField.Flags.ViewChannel) || !perms?.has(PermissionsBitField.Flags.SendMessages) || !perms?.has(PermissionsBitField.Flags.EmbedLinks)) {
+    console.error("[LOGS] Missing View Channel, Send Messages, or Embed Links in " + channelId);
+    return;
+  }
+  return channel.send({ embeds: [embed(title, String(description || "No details provided.").slice(0, 3900))] }).catch(error => console.error("[LOGS] Send failed:", error));
 }
 
 client.on("messageDelete", message => {
@@ -478,6 +490,61 @@ client.on("roleUpdate", async (oldRole, newRole) => {
   if (oldRole.permissions.bitfield !== newRole.permissions.bitfield) changes.push("**Permissions:** updated");
   if (changes.length) sendLog(newRole.guild, "<a:config:1581298831260254241> Role updated", "**Role:** " + newRole.name + "\n" + changes.join("\n"));
 });
+
+
+client.on("messageDeleteBulk", (messages, channel) => {
+  if (!channel.guild) return;
+  sendLog(channel.guild, "<:statusdown:1581998344547336264> Bulk messages deleted",
+    "**Channel:** " + channel + "\n**Messages deleted:** " + messages.size);
+});
+
+client.on("guildMemberUpdate", (oldMember, newMember) => {
+  const changes = [];
+  if (oldMember.nickname !== newMember.nickname) changes.push("**Nickname:** " + (oldMember.nickname || oldMember.user.username) + " → " + (newMember.nickname || newMember.user.username));
+  const added = newMember.roles.cache.filter(r => !oldMember.roles.cache.has(r.id) && r.id !== newMember.guild.id);
+  const removed = oldMember.roles.cache.filter(r => !newMember.roles.cache.has(r.id) && r.id !== newMember.guild.id);
+  if (added.size) changes.push("**Roles added:** " + added.map(r => r.name).join(", "));
+  if (removed.size) changes.push("**Roles removed:** " + removed.map(r => r.name).join(", "));
+  if (oldMember.communicationDisabledUntilTimestamp !== newMember.communicationDisabledUntilTimestamp) {
+    changes.push("**Timeout:** " + (newMember.communicationDisabledUntil ? "until " + newMember.communicationDisabledUntil.toISOString() : "removed"));
+  }
+  if (changes.length) sendLog(newMember.guild, "<a:config:1581298831260254241> Member updated",
+    "**Member:** " + newMember.user.tag + " (" + newMember.id + ")\n" + changes.join("\n"));
+});
+
+client.on("guildUpdate", (oldGuild, newGuild) => {
+  const changes = [];
+  if (oldGuild.name !== newGuild.name) changes.push("**Name:** " + oldGuild.name + " → " + newGuild.name);
+  if (oldGuild.icon !== newGuild.icon) changes.push("**Server icon:** changed");
+  if (oldGuild.banner !== newGuild.banner) changes.push("**Server banner:** changed");
+  if (oldGuild.description !== newGuild.description) changes.push("**Description:** changed");
+  if (oldGuild.vanityURLCode !== newGuild.vanityURLCode) changes.push("**Vanity URL:** changed");
+  if (changes.length) sendLog(newGuild, "<a:config:1581298831260254241> Server settings updated", changes.join("\n"));
+});
+
+client.on("emojiCreate", emoji => sendLog(emoji.guild, "<:green_check:1581300414131867779> Emoji created", "**Emoji:** " + emoji.name + " (" + emoji.id + ")"));
+client.on("emojiDelete", emoji => sendLog(emoji.guild, "<:statusdown:1581998344547336264> Emoji deleted", "**Emoji:** " + emoji.name + " (" + emoji.id + ")"));
+client.on("emojiUpdate", (oldEmoji, newEmoji) => {
+  if (oldEmoji.name !== newEmoji.name) sendLog(newEmoji.guild, "<a:config:1581298831260254241> Emoji renamed", "**Before:** " + oldEmoji.name + "\n**After:** " + newEmoji.name + "\n**ID:** " + newEmoji.id);
+});
+client.on("stickerCreate", sticker => sendLog(sticker.guild, "<:green_check:1581300414131867779> Sticker created", "**Sticker:** " + sticker.name + " (" + sticker.id + ")"));
+client.on("stickerDelete", sticker => sendLog(sticker.guild, "<:statusdown:1581998344547336264> Sticker deleted", "**Sticker:** " + sticker.name + " (" + sticker.id + ")"));
+client.on("stickerUpdate", (oldSticker, newSticker) => sendLog(newSticker.guild, "<a:config:1581298831260254241> Sticker updated", "**Sticker:** " + newSticker.name + " (" + newSticker.id + ")"));
+
+client.on("threadCreate", thread => sendLog(thread.guild, "<:green_check:1581300414131867779> Thread created", "**Thread:** " + thread.name + " (" + thread.id + ")\n**Parent:** " + (thread.parent || "Unknown")));
+client.on("threadDelete", thread => sendLog(thread.guild, "<:statusdown:1581998344547336264> Thread deleted", "**Thread:** " + thread.name + " (" + thread.id + ")"));
+client.on("threadUpdate", (oldThread, newThread) => {
+  const changes = [];
+  if (oldThread.name !== newThread.name) changes.push("**Name:** " + oldThread.name + " → " + newThread.name);
+  if (oldThread.archived !== newThread.archived) changes.push("**Archived:** " + newThread.archived);
+  if (oldThread.locked !== newThread.locked) changes.push("**Locked:** " + newThread.locked);
+  if (changes.length) sendLog(newThread.guild, "<a:config:1581298831260254241> Thread updated", "**Thread:** " + newThread.name + "\n" + changes.join("\n"));
+});
+
+client.on("inviteCreate", invite => sendLog(invite.guild, "<:green_check:1581300414131867779> Invite created", "**Code:** " + invite.code + "\n**Channel:** " + invite.channel + "\n**Created by:** " + (invite.inviter?.tag || "Unknown")));
+client.on("inviteDelete", invite => sendLog(invite.guild, "<:statusdown:1581998344547336264> Invite deleted", "**Code:** " + invite.code + "\n**Channel:** " + (invite.channel || "Unknown")));
+
+client.on("webhooksUpdate", channel => sendLog(channel.guild, "<a:config:1581298831260254241> Webhooks updated", "**Channel:** " + channel + " (" + channel.id + ")"));
 
 client.on("messageCreate", async message => {
   if (!message.guild || message.author.bot) return;
@@ -912,11 +979,15 @@ client.on("messageCreate", async message => {
         return message.reply({ embeds: [embed("<a:config:1581298831260254241> Logs not configured", "First set a channel with `!logs #channel`.")] });
       }
       logsEnabled.add(message.guild.id);
-      return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Server logs enabled", "Log channel: <#" + logChannels.get(message.guild.id) + ">")] });
+      logSettings[message.guild.id] = { channelId: logChannels.get(message.guild.id), enabled: true };
+      try { saveLogSettings(); } catch (error) { logsEnabled.delete(message.guild.id); return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Save failed", "Could not save log settings. Check Railway persistent storage.")] }); }
+      return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Server logs enabled", "All supported server events will be logged in <#" + logChannels.get(message.guild.id) + ">.")] });
     }
 
     if (args[1] === "off") {
       logsEnabled.delete(message.guild.id);
+      logSettings[message.guild.id] = { channelId: logChannels.get(message.guild.id) || null, enabled: false };
+      try { saveLogSettings(); } catch (error) { console.error("[LOGS] Settings save failed:", error); }
       return message.reply({ embeds: [embed("<:statusdown:1581998344547336264> Server logs disabled", "Logging has been turned off.")] });
     }
 
@@ -926,7 +997,9 @@ client.on("messageCreate", async message => {
 
     if (target && target.isTextBased()) {
       logChannels.set(message.guild.id, target.id);
-      return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Log channel set", "Server logs will be sent to " + target + ". Now use `!logs on` to enable them.")] });
+      logSettings[message.guild.id] = { channelId: target.id, enabled: logsEnabled.has(message.guild.id) };
+      try { saveLogSettings(); } catch (error) { logChannels.delete(message.guild.id); return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Save failed", "Could not save log channel. Check Railway persistent storage.")] }); }
+      return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Log channel saved", "Log channel: " + target + "\nUse `!logs on` to enable all logs.")] });
     }
 
     return message.reply({ embeds: [embed("<a:config:1581298831260254241> Logs setup", "Use `!logs #channel`, `!logs on`, or `!logs off`.")] });
