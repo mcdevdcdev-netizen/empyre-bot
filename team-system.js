@@ -5,7 +5,17 @@ const FILE = path.join(__dirname, "team-system.json");
 const state = { guilds: {} };
 try { const saved = JSON.parse(fs.readFileSync(FILE, "utf8")); if (saved?.guilds) state.guilds = saved.guilds; } catch (_) {}
 function save() { fs.writeFileSync(FILE, JSON.stringify(state, null, 2)); }
-function dataFor(id) { return state.guilds[id] ||= { teams: {}, channels: {}, cooldowns: {} }; }
+function dataFor(id) {
+ const d = state.guilds[id] ||= { teams: {}, channels: {}, cooldowns: {} };
+ d.teams ||= {}; d.channels ||= {}; d.cooldowns ||= {};
+ for (const t of Object.values(d.teams)) {
+  t.members ||= []; t.pending ||= [];
+  t.totalPoints = Number(t.totalPoints || 0);
+  t.weeklyPoints = Number(t.weeklyPoints || 0);
+  t.dailyPoints = Number(t.dailyPoints || 0);
+ }
+ return d;
+}
 function clean(s) { return String(s || "").trim().replace(/\s+/g, " ").slice(0, 24); }
 function key(s) { return clean(s).toLowerCase(); }
 function dayKey() { return new Date().toISOString().slice(0, 10); }
@@ -37,7 +47,7 @@ async function handleTeamCommand(m,embed){
  if(!m.guild||m.author.bot)return false;
  const raw=m.content.trim(), low=raw.toLowerCase(), a=raw.split(/\s+/);
  if(low==="!teamsetup" || (low==="!team" && (a[1]||"").toLowerCase()==="setup")){try{await setup(m,embed);}catch(err){console.error("TEAM setup failed:",err);await reply(m,"TEAM setup failed","I could not create the channels. Please give me **Manage Channels**, **View Channels**, and **Send Messages** permissions, then try `!teamsetup` again. Error: `"+String(err?.message||err).slice(0,250)+"`",embed).catch(()=>{});}return true;}
- if(!low.startsWith("!team"))return false;
+ if(low !== "!team" && !low.startsWith("!team "))return false;
  const sub=(a[1]||"help").toLowerCase(), d=dataFor(m.guild.id);
  if(sub==="help"){await reply(m,"TEAM commands","!team create [TEAM NAME]\n!team invite @user\n!team accept [TEAM NAME]\n!team leave\n!team info [TEAM NAME]\n!team members\n!team leaderboard\n!team points / daily / weekly\n!team kick @user\n!team rename [NEW NAME]\n!team delete\n!teamsetup (admin)",embed);return true;}
  if(sub==="create"){
@@ -68,8 +78,10 @@ async function handleTeamCommand(m,embed){
   await reply(m,"✅ Team joined",m.author+" joined **"+t.name+"**. Successful invite bonus: **+5 team points**.\n\n"+summary(t),embed);return true;
  }
  if(sub==="info"||sub==="members"){
-  const t=sub==="members"?byMember(d,m.author.id):find(d,a.slice(2).join(" "));
-  await reply(m,t?"⚔️ Team information":"Team not found",t?summary(t):(sub==="members"?"You are not in a team.":"Use !team info [TEAM NAME]."),embed);return true;
+  const requested=a.slice(2).join(" ");
+  const t=sub==="members"||!requested?byMember(d,m.author.id):find(d,requested);
+  if(t) save();
+  await reply(m,t?"⚔️ Team information":"Team not found",t?summary(t):(sub==="members"||!requested?"You are not in a team.":"Use !team info [TEAM NAME]."),embed);return true;
  }
  if(sub==="leaderboard"||sub==="top"){await leaderboard(m,d,embed);return true;}
  if(["points","daily","weekly"].includes(sub)){
@@ -100,8 +112,14 @@ async function handleTeamCommand(m,embed){
  if(["addpoints","removepoints","resetweekly"].includes(sub)){
   if(!admin(m)){await reply(m,"Permission denied","Administrator only.",embed);return true;}
   if(sub==="resetweekly"){for(const t of Object.values(d.teams)){t.weekKey="";roll(t);t.weeklyPoints=0;}save();await reply(m,"Weekly scores reset","All weekly team scores were reset.",embed);return true;}
-  const t=find(d,a[2]),n=Number(a[3]);if(!t||!Number.isFinite(n)||n<=0){await reply(m,"Usage","!team addpoints [TEAM NAME] [POINTS] or !team removepoints [TEAM NAME] [POINTS].",embed);return true;}
-  roll(t);const delta=sub==="addpoints"?n:-Math.min(n,t.weeklyPoints);t.weeklyPoints=Math.max(0,t.weeklyPoints+delta);t.totalPoints=Math.max(0,t.totalPoints+delta);save();await reply(m,"Score updated",t.name+" weekly score: "+fmt(t.weeklyPoints)+" pts.",embed);return true;
+  const amount=Number(a[a.length-1]),name=a.slice(2,-1).join(" "),t=find(d,name);
+  if(!t||!Number.isFinite(amount)||amount<=0){await reply(m,"Usage","!team addpoints [TEAM NAME] [POINTS] or !team removepoints [TEAM NAME] [POINTS].",embed);return true;}
+  roll(t);
+  const delta=sub==="addpoints"?amount:-Math.min(amount,t.weeklyPoints);
+  t.weeklyPoints=Math.max(0,t.weeklyPoints+delta);
+  t.dailyPoints=Math.max(0,t.dailyPoints+delta);
+  t.totalPoints=Math.max(0,t.totalPoints+delta);
+  save();await reply(m,"Score updated",t.name+" weekly score: "+fmt(t.weeklyPoints)+" pts.",embed);return true;
  }
  await reply(m,"Unknown TEAM command","Use !team help.",embed);return true;
 }
