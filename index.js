@@ -25,6 +25,7 @@ const {
 } = require("@discordjs/voice");
 
 const play = require("play-dl");
+const { LavalinkManager } = require("lavalink-client");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -47,6 +48,43 @@ const client = new Client({
     GatewayIntentBits.GuildEmojisAndStickers
   ]
 });
+
+client.lavalink = new LavalinkManager({
+  nodes: [{
+    id: "zoya-railway",
+    host: process.env.LAVALINK_HOST || "zoya-lavalink-production.up.railway.app",
+    port: Number(process.env.LAVALINK_PORT || 443),
+    authorization: process.env.LAVALINK_PASSWORD,
+    secure: String(process.env.LAVALINK_SECURE || "true").toLowerCase() === "true",
+    retryAmount: 10,
+    retryDelay: 5000
+  }],
+  sendToShard: (guildId, payload) => client.guilds.cache.get(guildId)?.shard?.send(payload),
+  client: { id: process.env.CLIENT_ID || process.env.DISCORD_CLIENT_ID || "0", username: "ZOYA BOT" },
+  autoSkip: true,
+  playerOptions: {
+    defaultSearchPlatform: "ytmsearch",
+    onDisconnect: { autoReconnect: true, destroyPlayer: false },
+    onEmptyQueue: { destroyAfterMs: 60000, destroyPlayer: true }
+  },
+  queueOptions: { maxPreviousTracks: 25 }
+});
+
+client.on("raw", data => client.lavalink.sendRawData(data));
+client.lavalink.on("trackStart", (player, track) => {
+  const channel = client.channels.cache.get(player.textChannelId);
+  if (channel) channel.send({ embeds: [embed("<a:minecreft:1581298392271691919> Now Playing", "**" + track.info.title + "**\nRequested by " + (track.requester?.tag || track.requester?.username || "Unknown") + (track.info.uri ? "\n" + track.info.uri : ""))] }).catch(() => {});
+});
+client.lavalink.on("trackError", (player, track, payload) => {
+  const channel = client.channels.cache.get(player.textChannelId);
+  if (channel) channel.send({ embeds: [embed("Music playback error", payload?.exception?.message || "The track could not be played.")] }).catch(() => {});
+});
+client.lavalink.on("queueEnd", player => {
+  const channel = client.channels.cache.get(player.textChannelId);
+  if (channel) channel.send({ embeds: [embed("Queue finished", "No more tracks are waiting.")] }).catch(() => {});
+});
+client.lavalink.nodeManager.on("connect", node => console.log("[LAVALINK] Connected:", node.id));
+client.lavalink.nodeManager.on("error", (node, error) => console.error("[LAVALINK]", node.id, error?.message || error));
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY
@@ -239,36 +277,7 @@ function getAntiNukeWhitelist(guildId) {
 
 
 
-async function resolveYouTubeTracks(query) {
-  if (/^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)\//i.test(query)) {
-    const valid = await play.yt_validate(query);
-    if (valid !== "video") throw new Error("Use a YouTube video URL.");
-    const info = await play.video_info(query);
-    return [{ title: info.video_details.title, url: query }];
-  }
-  const results = await play.search(query, { limit: 1, source: { youtube: "video" } });
-  return (results || []).filter(x => x.url).map(x => ({ title: x.title, url: x.url }));
-}
-async function playNext(guildId, channel) {
-  const q = musicQueues.get(guildId) || [], player = musicPlayers.get(guildId);
-  if (!player) return;
-  const track = q.shift();
-  if (!track) { musicCurrent.delete(guildId); return; }
-  if (musicLoop.get(guildId) === "queue") q.push(track);
-  musicCurrent.set(guildId, track);
-  try {
-    const stream = await play.stream(track.url, { quality: 2 });
-    const resource = createAudioResource(stream.stream, { inputType: stream.type, inlineVolume: true });
-    resource.volume.setVolume((musicVolumes.get(guildId) ?? DEFAULT_MUSIC_VOLUME) / 100);
-    player.play(resource);
-    channel?.send({ embeds: [embed("<a:minecreft:1581298392271691919> Now Playing", "**" + track.title + "**\nRequested by " + track.requester + "\n" + track.url)] }).catch(() => {});
-  } catch (error) {
-    console.error("YouTube stream failed:", error);
-    musicCurrent.delete(guildId);
-    if (q.length) return playNext(guildId, channel);
-    channel?.send({ embeds: [embed("Playback error", "This YouTube video could not be streamed. Try another track.")] }).catch(() => {});
-  }
-}
+// Lavalink v4 music engine. Credentials are supplied by Railway environment variables.
 
 function embed(title, description) {
   return new EmbedBuilder()
@@ -398,8 +407,14 @@ client.once("ready", async () => {
   }
 });
 
-client.once("ready", () => {
+client.once("ready", async () => {
   console.log(`Logged in as ${client.user.tag}`);
+  try {
+    await client.lavalink.init({ id: client.user.id, username: client.user.username });
+    console.log("[LAVALINK] Manager initialized.");
+  } catch (error) {
+    console.error("[LAVALINK] Initialization failed:", error);
+  }
   client.user.setPresence({
     status: "dnd",
     activities: [{ name: "!help | Eᴍᴘʏʀᴇ Bot" }]
@@ -1232,53 +1247,66 @@ client.on("messageCreate", async message => {
     const sub = (args[1] || "help").toLowerCase();
     const gid = message.guild.id;
     const voice = message.member.voice.channel;
-    let player = musicPlayers.get(gid);
+    let player = client.lavalink.getPlayer(gid);
+
     if (sub === "play") {
       const query = args.slice(2).join(" ").trim();
-      if (!query) return message.reply({ embeds: [embed("YouTube Music", "Use `!music play <song name or YouTube URL>`.")] });
+      if (!query) return message.reply({ embeds: [embed("Music", "Use `!music play <song, YouTube URL, or Spotify URL>`.")] });
       if (!voice) return message.reply({ embeds: [embed("Join voice first", "Join a voice channel before playing music.")] });
       if (!voice.joinable || !voice.speakable) return message.reply({ embeds: [embed("Voice permissions missing", "I need **Connect** and **Speak** permissions.")] });
+      if (!client.lavalink.useable) return message.reply({ embeds: [embed("Music node connecting", "Lavalink is not connected yet. Try again in a few seconds.")] });
       try {
-        const tracks = await resolveYouTubeTracks(query);
-        if (!tracks.length) return message.reply({ embeds: [embed("No results", "No playable YouTube video found.")] });
-        let connection = getVoiceConnection(gid);
-        if (!connection || connection.joinConfig.channelId !== voice.id) {
-          if (connection) connection.destroy();
-          connection = joinVoiceChannel({ channelId: voice.id, guildId: gid, adapterCreator: message.guild.voiceAdapterCreator, selfDeaf: false, selfMute: false });
-          await entersState(connection, VoiceConnectionStatus.Ready, 20000);
-        }
-        if (!player) {
-          player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Pause } });
-          player.on(AudioPlayerStatus.Idle, () => {
-            if (musicLoop.get(gid) === "track" && musicCurrent.has(gid)) musicQueues.set(gid, [musicCurrent.get(gid), ...(musicQueues.get(gid) || [])]);
-            if (!musicStarting.has(gid)) playNext(gid, musicTextChannels.get(gid));
-          });
-          player.on("error", error => { console.error("YouTube player error:", error); if (!musicStarting.has(gid)) playNext(gid, musicTextChannels.get(gid)); });
-          musicPlayers.set(gid, player);
-        }
-        connection.subscribe(player);
-        musicTextChannels.set(gid, message.channel);
-        musicQueues.set(gid, [...(musicQueues.get(gid) || []), ...tracks.map(t => ({ ...t, requester: message.author.tag }))]);
-        if (player.state.status === AudioPlayerStatus.Idle && !musicStarting.has(gid)) {
-          musicStarting.add(gid);
-          try { await playNext(gid, message.channel); } finally { musicStarting.delete(gid); }
-        }
-        return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Added to YouTube queue", tracks.length + " track(s) added.")] });
+        player = player || client.lavalink.createPlayer({
+          guildId: gid, voiceChannelId: voice.id, textChannelId: message.channel.id,
+          selfDeaf: true, selfMute: false, volume: musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME
+        });
+        if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
+        await player.connect();
+        const isSpotifySearch = query.toLowerCase().startsWith("spotify ");
+        const searchQuery = isSpotifySearch ? "spsearch:" + query.slice(8).trim() : query;
+        const result = await player.search({ query: searchQuery }, message.author);
+        if (!result?.tracks?.length) return message.reply({ embeds: [embed("No results", "No playable tracks found. If this is a Spotify link, LavaSrc must be enabled on the Lavalink server.")] });
+        const tracks = result.loadType === "PLAYLIST_LOADED" ? result.tracks : [result.tracks[0]];
+        await player.queue.add(tracks);
+        if (!player.playing && !player.paused) await player.play();
+        return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Added to music queue", tracks.length + " track(s) added via Lavalink.\n**First:** " + tracks[0].info.title)] });
       } catch (error) {
-        console.error("YouTube music command error:", error);
-        return message.reply({ embeds: [embed("Music error", "Couldn't load that YouTube video. Check Connect/Speak permissions and try again.")] });
+        console.error("[LAVALINK MUSIC]", error);
+        return message.reply({ embeds: [embed("Music error", error.message || "Could not load this track. Check Lavalink and voice permissions.")] });
       }
     }
-    if (sub === "pause") { if (!player?.pause()) return message.reply({ embeds: [embed("Nothing playing", "Nothing to pause.")] }); return message.reply({ embeds: [embed("Paused", "Use `!music resume`.")] }); }
-    if (sub === "resume") { if (!player?.unpause()) return message.reply({ embeds: [embed("Nothing paused", "Nothing to resume.")] }); return message.reply({ embeds: [embed("Resumed", "Playback resumed.")] }); }
-    if (sub === "skip") { if (!player || player.state.status === AudioPlayerStatus.Idle) return message.reply({ embeds: [embed("Nothing playing", "Nothing to skip.")] }); player.stop(true); return message.reply({ embeds: [embed("Skipped", "Moving to the next track.")] }); }
-    if (sub === "stop") { player?.stop(true); musicQueues.set(gid, []); musicCurrent.delete(gid); musicLoop.delete(gid); getVoiceConnection(gid)?.destroy(); return message.reply({ embeds: [embed("Stopped", "Playback stopped, queue cleared, and I left voice.")] }); }
-    if (sub === "queue") { const q = musicQueues.get(gid) || []; const current = musicCurrent.get(gid); return message.reply({ embeds: [embed("YouTube Music Queue", [current ? "▶ " + current.title : "Nothing playing", ...q.slice(0, 15).map((t, i) => (i + 1) + ". " + t.title)].join("\n").slice(0, 3900))] }); }
-    if (sub === "nowplaying" || sub === "np") { const t = musicCurrent.get(gid); return message.reply({ embeds: [embed("Now Playing", t ? "**" + t.title + "**\n" + t.url : "Nothing is playing.")] }); }
-    if (sub === "shuffle") { const q = musicQueues.get(gid) || []; for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; } return message.reply({ embeds: [embed("Queue shuffled", "Shuffled " + q.length + " tracks.")] }); }
-    if (sub === "loop") { const mode = (args[2] || "off").toLowerCase(); if (!["off", "track", "queue"].includes(mode)) return message.reply({ embeds: [embed("Loop", "Use `!music loop off|track|queue`.")] }); musicLoop.set(gid, mode); return message.reply({ embeds: [embed("Loop updated", "Loop mode: **" + mode + "**.")] }); }
-    if (sub === "volume") { if (args[2] === undefined) return message.reply({ embeds: [embed("Volume", "Current volume: **" + (musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME) + "%**.")] }); const v = Number(args[2]); if (!Number.isInteger(v) || v < 0 || v > 100) return message.reply({ embeds: [embed("Invalid volume", "Choose 0 to 100.")] }); musicVolumes.set(gid, v); if (player?.state.resource?.volume) player.state.resource.volume.setVolume(v / 100); return message.reply({ embeds: [embed("Volume updated", "Volume: **" + v + "%**.")] }); }
-    return message.reply({ embeds: [embed("<a:minecreft:1581298392271691919> Eᴍᴘʏʀᴇ YouTube Music", "`!music play <song or YouTube URL>`\n`!music pause` / `resume` / `skip` / `stop`\n`!music queue` / `nowplaying` / `shuffle`\n`!music loop off|track|queue`\n`!music volume 0-100`")] });
+
+    if (!player) return message.reply({ embeds: [embed("Nothing playing", "Start music with `!music play <song>`.")] });
+    if (sub === "pause") { if (!player.playing) return message.reply({ embeds: [embed("Nothing playing", "Nothing to pause.")] }); await player.pause(); return message.reply({ embeds: [embed("Paused", "Use `!music resume`.")] }); }
+    if (sub === "resume") { if (!player.paused) return message.reply({ embeds: [embed("Not paused", "Playback is not paused.")] }); await player.resume(); return message.reply({ embeds: [embed("Resumed", "Playback resumed.")] }); }
+    if (sub === "skip") { if (!player.queue.current) return message.reply({ embeds: [embed("Nothing playing", "Nothing to skip.")] }); await player.skip(); return message.reply({ embeds: [embed("Skipped", "Moving to the next track.")] }); }
+    if (sub === "stop") { await player.stopPlaying(true, false); await player.disconnect(); return message.reply({ embeds: [embed("Stopped", "Playback stopped, queue cleared, and I left voice.")] }); }
+    if (sub === "queue") {
+      const current = player.queue.current;
+      const upcoming = player.queue.tracks || [];
+      const lines = [current ? "▶ **" + current.info.title + "**" : "Nothing playing", ...upcoming.slice(0, 15).map((t, i) => (i + 1) + ". " + t.info.title)];
+      return message.reply({ embeds: [embed("Music Queue", lines.join("\n").slice(0, 3900))] });
+    }
+    if (sub === "nowplaying" || sub === "np") {
+      const track = player.queue.current;
+      return message.reply({ embeds: [embed("Now Playing", track ? "**" + track.info.title + "**" + (track.info.uri ? "\n" + track.info.uri : "") : "Nothing is playing.")] });
+    }
+    if (sub === "shuffle") { await player.queue.shuffle(); return message.reply({ embeds: [embed("Queue shuffled", "Your upcoming tracks have been shuffled.")] }); }
+    if (sub === "loop") {
+      const mode = (args[2] || "off").toLowerCase();
+      if (!["off", "track", "queue"].includes(mode)) return message.reply({ embeds: [embed("Loop", "Use `!music loop off|track|queue`.")] });
+      player.setRepeatMode(mode);
+      return message.reply({ embeds: [embed("Loop updated", "Loop mode: **" + mode + "**.")] });
+    }
+    if (sub === "volume") {
+      if (args[2] === undefined) return message.reply({ embeds: [embed("Volume", "Current volume: **" + player.volume + "%**.")] });
+      const volume = Number(args[2]);
+      if (!Number.isInteger(volume) || volume < 0 || volume > 100) return message.reply({ embeds: [embed("Invalid volume", "Choose 0 to 100.")] });
+      musicVolumes.set(gid, volume);
+      await player.setVolume(volume);
+      return message.reply({ embeds: [embed("Volume updated", "Volume: **" + volume + "%**.")] });
+    }
+    return message.reply({ embeds: [embed("ZOYA Music", "`!music play <song / YouTube URL / Spotify URL>`\n`!music pause` / `resume` / `skip` / `stop`\n`!music queue` / `nowplaying` / `shuffle`\n`!music loop off|track|queue`\n`!music volume 0-100`")] });
   }
 
   if (command === "!purge") {
