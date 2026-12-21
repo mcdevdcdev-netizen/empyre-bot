@@ -25,6 +25,8 @@ const {
 } = require("@discordjs/voice");
 
 const play = require("play-dl");
+const fs = require("fs");
+const path = require("path");
 
 const { GoogleGenAI } = require("@google/genai");
 const { handleTeamCommand, trackTeamMessage } = require("./team-system");
@@ -65,8 +67,6 @@ const musicPlayers = new Map();
 const musicVolumes = new Map();
 const ticketConfigs = new Map();
 const ticketClaims = new Map();
-const fs = require("fs");
-const path = require("path");
 const TICKET_CONFIG_FILE = path.join(__dirname, "ticket-config.json");
 try {
   const saved = JSON.parse(fs.readFileSync(TICKET_CONFIG_FILE, "utf8"));
