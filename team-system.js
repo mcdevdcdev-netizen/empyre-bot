@@ -29,7 +29,8 @@ async function setup(m, embed) {
 }
 async function leaderboard(m,d,embed){
  const ts=Object.values(d.teams);ts.forEach(roll);ts.sort((a,b)=>b.weeklyPoints-a.weeklyPoints||a.name.localeCompare(b.name));
- const lines=ts.slice(0,20).map((t,i)=>"**#"+(i+1)+" "+t.name+"** — "+fmt(t.weeklyPoints)+" pts");
+ const targets=[150,130,100,80,70,68,66,64,63,65,50,44,35,30,25,20,15,10,5,1];
+ const lines=ts.slice(0,20).map((t,i)=>"**#"+(i+1)+" "+t.name+"** — "+fmt(t.weeklyPoints)+" pts (target: "+targets[i]+" pts)");
  return reply(m,"🏆 Weekly TEAM leaderboard",lines.length?lines.join("\n"):"No teams created yet.",embed);
 }
 async function handleTeamCommand(m,embed){
