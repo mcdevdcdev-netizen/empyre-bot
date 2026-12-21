@@ -485,8 +485,16 @@ client.on("messageCreate", async message => {
   const args = message.content.trim().split(/\s+/);
   const command = args[0].toLowerCase();
 
-  if (await handleTeamCommand(message, embed)) return;
-  trackTeamMessage(message, embed);
+  try {
+    if (await handleTeamCommand(message, embed)) return;
+    trackTeamMessage(message, embed);
+  } catch (error) {
+    console.error("TEAM system error:", error);
+    if (message.content.trim().toLowerCase().startsWith("!team")) {
+      await message.reply({ embeds: [embed("TEAM system error", "The command failed. Check bot permissions and logs. For `!teamsetup`, the bot needs **Manage Channels**, **View Channels**, and **Send Messages**.")] }).catch(() => {});
+      return;
+    }
+  }
 
   // Audit every prefix command, regardless of the member's permissions or role.
   if (command.startsWith(PREFIX)) {
@@ -698,7 +706,24 @@ client.on("messageCreate", async message => {
           ["!music loop off|track|queue", "Set loop mode."],
           ["!music volume 0-100", "Set playback volume."]
         ]
-      }
+      ,
+      {
+        name: "TEAM Competition",
+        description: "Free Fire MAX-style teams, points and weekly rankings",
+        emoji: "<:1stplace:1581299164925665381>",
+        commands: [
+          ["!team create [NAME]", "Create a team. Maximum 4 players."],
+          ["!team invite @user", "Team leader invites a player."],
+          ["!team accept [NAME]", "Accept a pending team invitation and award +5 points."],
+          ["!team info [NAME] / members", "View team members and scores."],
+          ["!team points / daily / weekly", "View team points."],
+          ["!team leaderboard", "Show the weekly Top 20 teams."],
+          ["!team leave / kick @user / delete", "Manage team membership."],
+          ["!team rename [NAME]", "Rename your team."],
+          ["!team addpoints / removepoints [NAME] [POINTS]", "Admin-only score controls."],
+          ["!teamsetup", "Admin creates the TEAM CENTER category and channels."]
+        ]
+      }}
     ];
 
     const totalCommands = categories.reduce((sum, category) => sum + category.commands.length, 0);
@@ -746,7 +771,8 @@ client.on("messageCreate", async message => {
           { label: "AI Chat", value: "1", description: "AI chat controls", emoji: { id: "1581300245575372811", name: "amethyst" } },
           { label: "Server management", value: "2", description: "Welcome and logs", emoji: { id: "1581298831260254241", name: "config", animated: true } },
           { label: "Moderation", value: "3", description: "Message moderation", emoji: { id: "1581300414131867779", name: "green_check" } },
-          { label: "Voice & Music", value: "4", description: "Voice and music commands", emoji: { id: "1581298392271691919", name: "minecreft", animated: true } }
+          { label: "Voice & Music", value: "4", description: "Voice and music commands", emoji: { id: "1581298392271691919", name: "minecreft", animated: true } },
+          { label: "TEAM Competition", value: "5", description: "Teams, points and rankings", emoji: { id: "1581299164925665381", name: "1stplace" } }
         );
       const nav = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId("empyre_help_back").setLabel("Back").setEmoji({ id: "1581299095882961006", name: "sm_thumbsdown" }).setStyle(ButtonStyle.Secondary).setDisabled(index <= -1),
