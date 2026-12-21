@@ -277,6 +277,78 @@ function embed(title, description) {
     .setTimestamp();
 }
 
+const STATUS_SETTINGS_FILE = path.join(__dirname, "status-settings.json");
+let statusSettings = {};
+try { statusSettings = JSON.parse(fs.readFileSync(STATUS_SETTINGS_FILE, "utf8")); } catch (_) {}
+let statusRefreshTimer = null;
+
+function saveStatusSettings() {
+  fs.writeFileSync(STATUS_SETTINGS_FILE, JSON.stringify(statusSettings, null, 2));
+}
+
+function makeLiveStatusEmbed() {
+  const ping = client.ws.ping;
+  const uptimeSeconds = Math.floor(process.uptime());
+  const days = Math.floor(uptimeSeconds / 86400);
+  const hours = Math.floor((uptimeSeconds % 86400) / 3600);
+  const minutes = Math.floor((uptimeSeconds % 3600) / 60);
+  const seconds = uptimeSeconds % 60;
+  const uptime = (days ? days + "d " : "") + hours + "h " + minutes + "m " + seconds + "s";
+  const memoryMb = (process.memoryUsage().rss / 1024 / 1024).toFixed(1);
+  const memberCount = client.guilds.cache.reduce((sum, guild) => sum + (guild.memberCount || 0), 0);
+  return new EmbedBuilder()
+    .setColor(0x2ECC71)
+    .setTitle("<a:online:1581298615928885379> Eᴍᴘʏʀᴇ BOT • LIVE STATUS")
+    .setDescription("**<:green_check:1581300414131867779> Bot is ONLINE and operational.**")
+    .addFields(
+      { name: "⚡ WebSocket Ping", value: "`" + (ping >= 0 ? ping + " ms" : "Measuring...") + "`", inline: true },
+      { name: "⏱️ Uptime", value: "`" + uptime + "`", inline: true },
+      { name: "🌐 Servers", value: "`" + client.guilds.cache.size + "`", inline: true },
+      { name: "👥 Cached Members", value: "`" + memberCount.toLocaleString("en-US") + "`", inline: true },
+      { name: "🧠 RAM Usage", value: "`" + memoryMb + " MB`", inline: true },
+      { name: "📡 Connection", value: "`Connected`", inline: true }
+    )
+    .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Auto-refresh every 5 minutes" })
+    .setTimestamp();
+}
+
+async function refreshGuildStatus(guildId) {
+  const config = statusSettings[guildId];
+  if (!config || config.enabled !== true || !config.channelId || !client.isReady()) return;
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) return;
+  const channel = await guild.channels.fetch(config.channelId).catch(() => null);
+  if (!channel || !channel.isTextBased() || !channel.isSendable()) return;
+  const payload = { embeds: [makeLiveStatusEmbed()] };
+  if (config.messageId) {
+    const oldMessage = await channel.messages.fetch(config.messageId).catch(() => null);
+    if (oldMessage) {
+      await oldMessage.edit(payload).catch(error => console.error("[STATUS] Edit failed:", error));
+      return;
+    }
+  }
+  const newMessage = await channel.send(payload).catch(error => {
+    console.error("[STATUS] Send failed:", error);
+    return null;
+  });
+  if (newMessage) {
+    config.messageId = newMessage.id;
+    try { saveStatusSettings(); } catch (error) { console.error("[STATUS] Save failed:", error); }
+  }
+}
+
+async function refreshAllStatuses() {
+  for (const guildId of Object.keys(statusSettings)) await refreshGuildStatus(guildId);
+}
+
+function startStatusRefreshLoop() {
+  if (statusRefreshTimer) clearInterval(statusRefreshTimer);
+  refreshAllStatuses().catch(error => console.error("[STATUS] Initial refresh failed:", error));
+  statusRefreshTimer = setInterval(() => {
+    refreshAllStatuses().catch(error => console.error("[STATUS] Refresh failed:", error));
+  }, 5 * 60 * 1000);
+}
+
 
 client.once("ready", async () => {
   for (const [guildId, channelId] of afkChannels) {
@@ -296,6 +368,10 @@ client.once("ready", () => {
     status: "dnd",
     activities: [{ name: "!help | Eᴍᴘʏʀᴇ Bot" }]
   });
+});
+
+client.once("ready", () => {
+  startStatusRefreshLoop();
 });
 
 client.on("guildMemberAdd", async member => {
@@ -881,6 +957,41 @@ client.on("messageCreate", async message => {
       guide.edit({ components: [] }).catch(() => {});
     });
     return;
+  }
+
+  if (command === "!status") {
+    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
+      return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "You need **Manage Server** permission to configure bot status.")] });
+    }
+    const sub = (args[1] || "").toLowerCase();
+    if (sub === "on") {
+      const config = statusSettings[message.guild.id];
+      if (!config?.channelId) return message.reply({ embeds: [embed("⚙️ Status setup required", "First set a channel with `!status #channel`.")] });
+      statusSettings[message.guild.id] = { ...config, enabled: true };
+      try { saveStatusSettings(); } catch (error) {
+        statusSettings[message.guild.id] = { ...config, enabled: false };
+        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Save failed", "Could not save status settings.")] });
+      }
+      await refreshGuildStatus(message.guild.id);
+      return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Live status enabled", "The live status embed is active in <#" + config.channelId + "> and refreshes every **5 minutes**.")] });
+    }
+    if (sub === "off") {
+      const config = statusSettings[message.guild.id];
+      if (!config) return message.reply({ embeds: [embed("Status not configured", "Set a channel first with `!status #channel`.")] });
+      statusSettings[message.guild.id] = { ...config, enabled: false };
+      try { saveStatusSettings(); } catch (error) { console.error("[STATUS] Save failed:", error); }
+      return message.reply({ embeds: [embed("<:statusdown:1581998344547336264> Live status disabled", "Automatic status updates are now OFF. The last status message remains in the channel.")] });
+    }
+    const target = message.mentions.channels.first();
+    if (target && target.isTextBased() && target.isSendable()) {
+      statusSettings[message.guild.id] = { channelId: target.id, messageId: null, enabled: false };
+      try { saveStatusSettings(); } catch (error) {
+        delete statusSettings[message.guild.id];
+        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Save failed", "Could not save the status channel.")] });
+      }
+      return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Status channel saved", "Status channel: " + target + "\nNow run `!status on` to post and refresh the live status embed.")] });
+    }
+    return message.reply({ embeds: [embed("⚙️ Bot Status Setup", "Use `!status #channel`, `!status on`, or `!status off`.")] });
   }
 
   if (command === "!ping") {
