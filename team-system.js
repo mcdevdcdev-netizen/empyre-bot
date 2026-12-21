@@ -64,7 +64,7 @@ async function handleTeamCommand(m,embed){
   if(!t||!t.pending.includes(m.author.id)){await reply(m,"No invitation","No pending invitation for that team.",embed);return true;}
   if(byMember(d,m.author.id)){await reply(m,"Already in a team","Leave your current team before accepting.",embed);return true;}
   if(t.members.length>=4){t.pending=t.pending.filter(x=>x!==m.author.id);save();await reply(m,"Team full","This team already has 4 players.",embed);return true;}
-  t.pending=t.pending.filter(x=>x!==m.author.id);t.members.push(m.author.id);points(t,5);save();
+  t.pending=t.pending.filter(x=>x!==m.author.id);t.members.push(m.author.id);t.inviteBonusUsers ||= [];if(!t.inviteBonusUsers.includes(m.author.id)){points(t,5);t.inviteBonusUsers.push(m.author.id);}save();
   await reply(m,"✅ Team joined",m.author+" joined **"+t.name+"**. Successful invite bonus: **+5 team points**.\n\n"+summary(t),embed);return true;
  }
  if(sub==="info"||sub==="members"){
