@@ -1466,7 +1466,7 @@ client.on("interactionCreate", async interaction => {
       "`!team kick @user` / `!team rename [NAME]` / `!team delete`\n" +
       "`!teamsetup` — Create team channels (Admin)\n\n" +
       "<a:minecreft:1581298392271691919> **VOICE & MUSIC**\n" +
-      "`!music play <song or YouTube URL>` — Play music\n`!music pause` / `!music resume` / `!music skip` / `!music stop`\n`!music queue` / `!music nowplaying` / `!music shuffle`\n`!music loop off|track|queue` / `!music volume 0-100`\n\n" +
+      "`!music play <song / YouTube URL / Spotify URL>` — Play music\n`!music pause` / `!music resume` / `!music skip` / `!music stop`\n`!music queue` / `!music nowplaying` / `!music shuffle`\n`!music loop off|track|queue` / `!music volume 0-100`\n\n" +
       "<:vm_announce:1581298965343899698> [Support Server](https://discord.gg/GXZwVcZQ3c)"
     )
     .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Only /help is a slash command" })
