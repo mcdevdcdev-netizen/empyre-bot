@@ -350,6 +350,32 @@ async function refreshAllStatuses() {
   for (const guildId of Object.keys(statusSettings)) await refreshGuildStatus(guildId);
 }
 
+client.on("messageDelete", deletedMessage => {
+  const guildId = deletedMessage.guildId || deletedMessage.guild?.id;
+  if (!guildId) return;
+  const config = statusSettings[guildId];
+  if (!config || config.enabled !== true || !config.messageId) return;
+  if (deletedMessage.id !== config.messageId) return;
+
+  console.warn("[STATUS] Live status message deleted; recreating it.");
+  config.messageId = null;
+  try { saveStatusSettings(); } catch (error) { console.error("[STATUS] Could not save deleted-message state:", error); }
+  refreshGuildStatus(guildId).catch(error => console.error("[STATUS] Auto-restore failed:", error));
+});
+
+client.on("messageDeleteBulk", deletedMessages => {
+  for (const deletedMessage of deletedMessages.values()) {
+    const guildId = deletedMessage.guildId || deletedMessage.guild?.id;
+    if (!guildId) continue;
+    const config = statusSettings[guildId];
+    if (!config || config.enabled !== true || deletedMessage.id !== config.messageId) continue;
+    console.warn("[STATUS] Live status message bulk-deleted; recreating it.");
+    config.messageId = null;
+    try { saveStatusSettings(); } catch (error) { console.error("[STATUS] Could not save bulk-delete state:", error); }
+    refreshGuildStatus(guildId).catch(error => console.error("[STATUS] Bulk auto-restore failed:", error));
+  }
+});
+
 function startStatusRefreshLoop() {
   if (statusRefreshTimer) clearInterval(statusRefreshTimer);
   refreshAllStatuses().catch(error => console.error("[STATUS] Initial refresh failed:", error));
