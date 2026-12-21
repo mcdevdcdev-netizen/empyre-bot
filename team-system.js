@@ -3,6 +3,7 @@ const path = require("path");
 const { ChannelType, PermissionsBitField } = require("discord.js");
 const FILE = path.join(__dirname, "team-system.json");
 const state = { guilds: {} };
+const livePointMessages = new Map();
 try { const saved = JSON.parse(fs.readFileSync(FILE, "utf8")); if (saved?.guilds) state.guilds = saved.guilds; } catch (_) {}
 function save() { fs.writeFileSync(FILE, JSON.stringify(state, null, 2)); }
 function dataFor(id) {
@@ -88,7 +89,10 @@ async function handleTeamCommand(m,embed){
  if(["points","daily","weekly"].includes(sub)){
   const t=byMember(d,m.author.id);if(!t){await reply(m,"No team","Join a team first.",embed);return true;}roll(t);save();
   const n=sub==="daily"?t.dailyPoints:sub==="weekly"?t.weeklyPoints:t.totalPoints;
-  await reply(m,"📊 "+t.name+" points","**"+sub+":** "+fmt(n)+" pts\n**Today:** "+fmt(t.dailyPoints)+"\n**This week:** "+fmt(t.weeklyPoints),embed);return true;
+  const body = () => "**"+sub+":** "+fmt(sub==="daily"?t.dailyPoints:sub==="weekly"?t.weeklyPoints:t.totalPoints)+" pts\n**Today:** "+fmt(t.dailyPoints)+"\n**This week:** "+fmt(t.weeklyPoints)+"\n**All-time:** "+fmt(t.totalPoints)+"\n\n<:green_check:1581300414131867779> Live score — updates when a team member earns points.";
+  const sent = await m.reply({ embeds: [embed("📊 "+t.name+" points", body())], fetchReply: true });
+  if (sub === "points") livePointMessages.set(m.guild.id+":"+key(t.name), { message: sent, team: t, embed });
+  return true;
  }
  if(sub==="leave"){
   const t=byMember(d,m.author.id);if(!t){await reply(m,"Not in a team","You are not in a team.",embed);return true;}
@@ -127,7 +131,12 @@ async function handleTeamCommand(m,embed){
 function trackTeamMessage(m,embed){
  if(!m.guild||m.author.bot||m.content.startsWith("!"))return;
  const d=dataFor(m.guild.id),t=byMember(d,m.author.id);if(!t)return;
- const now=Date.now(),last=Number(d.cooldowns[m.author.id]||0);if(now-last<30000)return;
+ const now=Date.now(),last=Number(d.cooldowns[m.author.id]||0);if(now-last<5000)return;
  d.cooldowns[m.author.id]=now;points(t,0.9);save();
+ const live = livePointMessages.get(m.guild.id+":"+key(t.name));
+ if (live) {
+  const body = "**points:** "+fmt(t.totalPoints)+" pts\n**Today:** "+fmt(t.dailyPoints)+"\n**This week:** "+fmt(t.weeklyPoints)+"\n**All-time:** "+fmt(t.totalPoints)+"\n\n<:green_check:1581300414131867779> Live score — updates when a team member earns points.";
+  live.message.edit({ embeds: [live.embed("📊 "+t.name+" points", body)] }).catch(() => livePointMessages.delete(m.guild.id+":"+key(t.name)));
+ }
 }
 module.exports={handleTeamCommand,trackTeamMessage};
