@@ -47,6 +47,7 @@ async function handleTeamCommand(m,embed){
  if(!m.guild||m.author.bot)return false;
  const raw=m.content.trim(), low=raw.toLowerCase(), a=raw.split(/\s+/);
  if(low==="!teamsetup" || (low==="!team" && (a[1]||"").toLowerCase()==="setup")){try{await setup(m,embed);}catch(err){console.error("TEAM setup failed:",err);await reply(m,"TEAM setup failed","I could not create the channels. Please give me **Manage Channels**, **View Channels**, and **Send Messages** permissions, then try `!teamsetup` again. Error: `"+String(err?.message||err).slice(0,250)+"`",embed).catch(()=>{});}return true;}
+ if (low === "!leaderboard") { const d = dataFor(m.guild.id); await leaderboard(m, d, embed); save(); return true; }
  if(low !== "!team" && !low.startsWith("!team "))return false;
  const sub=(a[1]||"help").toLowerCase(), d=dataFor(m.guild.id);
  if(sub==="help"){await reply(m,"TEAM commands","!team create [TEAM NAME]\n!team invite @user\n!team accept [TEAM NAME]\n!team leave\n!team info [TEAM NAME]\n!team members\n!team leaderboard\n!team points / daily / weekly\n!team kick @user\n!team rename [NEW NAME]\n!team delete\n!teamsetup (admin)",embed);return true;}
