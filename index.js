@@ -27,6 +27,7 @@ const {
 const play = require("play-dl");
 
 const { GoogleGenAI } = require("@google/genai");
+const { handleTeamCommand, trackTeamMessage } = require("./team-system");
 
 const PREFIX = "!";
 
@@ -483,6 +484,9 @@ client.on("messageCreate", async message => {
 
   const args = message.content.trim().split(/\s+/);
   const command = args[0].toLowerCase();
+
+  if (await handleTeamCommand(message, embed)) return;
+  trackTeamMessage(message, embed);
 
   // Audit every prefix command, regardless of the member's permissions or role.
   if (command.startsWith(PREFIX)) {
@@ -1162,6 +1166,12 @@ client.on("interactionCreate", async interaction => {
       "`!logs #channel` — Set log channel\n`!logs on` / `!logs off` — Toggle logs\n<a:config:1581298831260254241> **TICKETS**\n`!ticket setup @SupportRole` — Configure tickets\n`!ticket panel` — Post ticket panel\n`!ticket claim` / `!ticket close` / `!ticket reopen` — Manage ticket\n`!ticket add @member` / `!ticket remove @member` — Manage access\n`!ticket delete` — Delete ticket\n\n" +
       "<:green_check:1581300414131867779> **MODERATION**\n" +
       "`!clear 1-100` — Delete messages\n\n" +
+      "🏆 **TEAM SYSTEM**\n" +
+      "`!team create [NAME]` / `!team invite @user` / `!team accept [NAME]`\n" +
+      "`!team info [NAME]` / `!team members` / `!team leave`\n" +
+      "`!team leaderboard` / `!team points` / `!team daily` / `!team weekly`\n" +
+      "`!team kick @user` / `!team rename [NAME]` / `!team delete`\n" +
+      "`!teamsetup` — Create team channels (Admin)\n\n" +
       "<a:minecreft:1581298392271691919> **VOICE & MUSIC**\n" +
       "`!music play <song or YouTube URL>` — Play music\n`!music pause` / `!music resume` / `!music skip` / `!music stop`\n`!music queue` / `!music nowplaying` / `!music shuffle`\n`!music loop off|track|queue` / `!music volume 0-100`\n\n" +
       "<:vm_announce:1581298965343899698> [Support Server](https://discord.gg/GXZwVcZQ3c)"
