@@ -706,7 +706,7 @@ client.on("messageCreate", async message => {
           ["!music loop off|track|queue", "Set loop mode."],
           ["!music volume 0-100", "Set playback volume."]
         ]
-      ,
+      },
       {
         name: "TEAM Competition",
         description: "Free Fire MAX-style teams, points and weekly rankings",
@@ -723,7 +723,7 @@ client.on("messageCreate", async message => {
           ["!team addpoints / removepoints [NAME] [POINTS]", "Admin-only score controls."],
           ["!teamsetup", "Admin creates the TEAM CENTER category and channels."]
         ]
-      }}
+      }
     ];
 
     const totalCommands = categories.reduce((sum, category) => sum + category.commands.length, 0);
