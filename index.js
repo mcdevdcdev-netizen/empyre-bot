@@ -31,6 +31,7 @@ const os = require("os");
 
 const { GoogleGenAI } = require("@google/genai");
 const { handleTeamCommand, trackTeamMessage } = require("./team-system");
+const { handleGiveawayCommand, handleGiveawayButton, restoreGiveaways } = require("./giveaway-system");
 
 const PREFIX = "!";
 
@@ -407,6 +408,7 @@ client.once("ready", () => {
 
 client.once("ready", () => {
   startStatusRefreshLoop();
+  restoreGiveaways(client);
 });
 
 client.on("guildMemberAdd", async member => {
@@ -665,6 +667,8 @@ client.on("messageCreate", async message => {
   const args = message.content.trim().split(/\s+/);
   const command = args[0].toLowerCase();
 
+  if (await handleGiveawayCommand(message, client)) return;
+
   try {
     if (await handleTeamCommand(message, embed)) return;
     trackTeamMessage(message, embed);
@@ -864,6 +868,16 @@ client.on("messageCreate", async message => {
           ["!ticket claim / close / reopen", "Claim or manage ticket status."],
           ["!ticket add/remove @member", "Manage ticket access. Support team only."],
           ["!ticket delete", "Delete a ticket. Support team only."]
+        ]
+      },
+      {
+        name: "Giveaways",
+        description: "Custom giveaways with entry buttons and automatic winner selection",
+        emoji: "<:green_check:1581300414131867779>",
+        commands: [
+          ["!giveaway start <duration> <winners> <prize> | <title> | <description> | #channel", "Start a fully customizable giveaway. Manage Server required."],
+          ["!giveaway end <id> / reroll <id> / cancel <id>", "Manage an active giveaway. Admin only."],
+          ["!giveaway list / help", "View active giveaways and command help."]
         ]
       },
       {
@@ -1343,6 +1357,10 @@ client.once("ready", async () => {
 
 
 client.on("interactionCreate", async interaction => {
+  if (interaction.isButton() && interaction.customId.startsWith("empyre_giveaway_enter:")) {
+    try { if (await handleGiveawayButton(interaction, client)) return; }
+    catch (error) { console.error("Giveaway button failed:", error); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: "Could not enter this giveaway. Please try again.", ephemeral: true }).catch(() => {}); }
+  }
   if (interaction.isButton() && interaction.customId.startsWith("empyre_ticket_open:")) {
     const guild = interaction.guild;
     const [, categoryId, supportRoleId] = interaction.customId.split(":");
