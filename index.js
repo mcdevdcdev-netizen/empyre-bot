@@ -885,7 +885,7 @@ client.on("messageCreate", async message => {
         description: "Manage messages and keep chat clean",
         emoji: "<:green_check:1581300414131867779>",
         commands: [
-          ["!clear 1-100", "Delete 1 to 100 recent messages. Manage Messages required."]
+          ["!purge 1-500", "Delete 1 to 500 recent messages. Manage Messages required."]
         ]
       },
       {
@@ -1281,14 +1281,14 @@ client.on("messageCreate", async message => {
     return message.reply({ embeds: [embed("<a:minecreft:1581298392271691919> Eᴍᴘʏʀᴇ YouTube Music", "`!music play <song or YouTube URL>`\n`!music pause` / `resume` / `skip` / `stop`\n`!music queue` / `nowplaying` / `shuffle`\n`!music loop off|track|queue`\n`!music volume 0-100`")] });
   }
 
-  if (command === "!clear" || command === "!purge") {
+  if (command === "!purge") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageMessages)) {
       return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "You need **Manage Messages** permission to purge messages.")] });
     }
 
     const amount = Number(args[1]);
-    if (!Number.isInteger(amount) || amount < 1 || amount > 300) {
-      return message.reply({ embeds: [embed("<a:config:1581298831260254241> Purge usage", "Use !purge 1 to !purge 300. You can also use !clear.")] });
+    if (!Number.isInteger(amount) || amount < 1 || amount > 500) {
+      return message.reply({ embeds: [embed("<a:config:1581298831260254241> Purge usage", "Use **!purge 1** to **!purge 500**.")] });
     }
 
     await message.delete().catch(() => {});
@@ -1305,8 +1305,8 @@ client.on("messageCreate", async message => {
     }
 
     sendLog(message.guild, "<:caze_wrench:1581597032752087101> Moderation • Messages purged",
-      "**Moderator:** " + message.author.tag + " (" + message.author.id + ")\n" +
-      "**Channel:** " + message.channel + "\n**Messages deleted:** " + removed);
+      "**Moderator:** " + message.author.tag + " (" + message.author.id + ")\\n" +
+      "**Channel:** " + message.channel + "\\n**Messages deleted:** " + removed);
     const notice = await message.channel.send({ embeds: [embed("<:green_check:1581300414131867779> Purge completed", "Deleted **" + removed + "** messages.")] });
     setTimeout(() => notice.delete().catch(() => {}), 5000);
     return;
@@ -1430,7 +1430,7 @@ client.on("interactionCreate", async interaction => {
       "`!welcome on` — Enable welcome messages\n`!welcome off` — Disable welcome messages\n" +
       "`!logs #channel` — Set log channel\n`!logs on` / `!logs off` — Toggle logs\n<a:config:1581298831260254241> **TICKETS**\n`!ticket setup @SupportRole` — Configure tickets\n`!ticket panel` — Post ticket panel\n`!ticket claim` / `!ticket close` / `!ticket reopen` — Manage ticket\n`!ticket add @member` / `!ticket remove @member` — Manage access\n`!ticket delete` — Delete ticket\n\n" +
       "<:green_check:1581300414131867779> **MODERATION**\n" +
-      "`!clear 1-100` — Delete messages\n\n" +
+      "`!purge 1-500` — Delete messages\n\n" +
       "🏆 **TEAM SYSTEM**\n" +
       "`!team create [NAME]` / `!team invite @user` / `!team accept [NAME]`\n" +
       "`!team info [NAME]` / `!team members` / `!team leave`\n" +
