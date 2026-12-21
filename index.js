@@ -27,6 +27,7 @@ const {
 const play = require("play-dl");
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
 
 const { GoogleGenAI } = require("@google/genai");
 const { handleTeamCommand, trackTeamMessage } = require("./team-system");
@@ -294,21 +295,29 @@ function makeLiveStatusEmbed() {
   const minutes = Math.floor((uptimeSeconds % 3600) / 60);
   const seconds = uptimeSeconds % 60;
   const uptime = (days ? days + "d " : "") + hours + "h " + minutes + "m " + seconds + "s";
-  const memoryMb = (process.memoryUsage().rss / 1024 / 1024).toFixed(1);
+  const processRamMb = process.memoryUsage().rss / 1024 / 1024;
+  const totalHostRamGb = os.totalmem() / 1024 / 1024 / 1024;
+  const freeHostRamGb = os.freemem() / 1024 / 1024 / 1024;
+  const usedHostRamGb = Math.max(0, totalHostRamGb - freeHostRamGb);
   const memberCount = client.guilds.cache.reduce((sum, guild) => sum + (guild.memberCount || 0), 0);
+  const ramText = totalHostRamGb >= 1
+    ? usedHostRamGb.toFixed(2) + " / " + totalHostRamGb.toFixed(2) + " GB (host)"
+    : (usedHostRamGb * 1024).toFixed(0) + " / " + (totalHostRamGb * 1024).toFixed(0) + " MB (host)";
   return new EmbedBuilder()
     .setColor(0x2ECC71)
-    .setTitle("<a:online:1581298615928885379> Eᴍᴘʏʀᴇ BOT • LIVE STATUS")
-    .setDescription("**<:green_check:1581300414131867779> Bot is ONLINE and operational.**")
+    .setTitle("『 ZOYA BOT 』 • LIVE STATUS")
+    .setDescription("**<:green_check:1581300414131867779> BOT IS ONLINE**\\n<:ms_statusup:1581298354539733153> Live connection monitoring")
     .addFields(
-      { name: "⚡ WebSocket Ping", value: "`" + (ping >= 0 ? ping + " ms" : "Measuring...") + "`", inline: true },
-      { name: "⏱️ Uptime", value: "`" + uptime + "`", inline: true },
-      { name: "🌐 Servers", value: "`" + client.guilds.cache.size + "`", inline: true },
-      { name: "👥 Cached Members", value: "`" + memberCount.toLocaleString("en-US") + "`", inline: true },
-      { name: "🧠 RAM Usage", value: "`" + memoryMb + " MB`", inline: true },
-      { name: "📡 Connection", value: "`Connected`", inline: true }
+      { name: "<:ms_tick:1581299667256484012> PING", value: "**" + (ping >= 0 ? ping + " ms" : "Measuring...") + "**", inline: true },
+      { name: "<a:config:1581298831260254241> UP TIME", value: "**" + uptime + "**", inline: true },
+      { name: "<:discord:1581994416183181372> SERVERS", value: "**" + client.guilds.cache.size + "**", inline: true },
+      { name: "<:amethyst:1581300245575372811> TOTAL RAM", value: "**" + ramText + "**", inline: false },
+      { name: "<:ms_tick:1581299667256484012> BOT RAM", value: "**" + processRamMb.toFixed(1) + " MB**", inline: true },
+      { name: "<:green_check:1581300414131867779> MEMBERS", value: "**" + memberCount.toLocaleString("en-US") + "**", inline: true },
+      { name: "<:statusdown:1581998344547336264> FREE HOST RAM", value: "**" + freeHostRamGb.toFixed(2) + " GB**", inline: true },
+      { name: "<a:online:1581298615928885379> CONNECTION", value: "**Discord Gateway: Connected**", inline: true }
     )
-    .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Auto-refresh every 5 minutes" })
+    .setFooter({ text: "ZOYA BOT • REAL-TIME METRICS • Refreshes every 5 minutes" })
     .setTimestamp();
 }
 
