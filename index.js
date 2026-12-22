@@ -49,13 +49,19 @@ const client = new Client({
   ]
 });
 
+const rawLavalinkHost = process.env.LAVALINK_HOST || "zoya-lavalink-production.up.railway.app";
+const lavalinkHost = rawLavalinkHost.replace(/^https?:\\/\\//i, "").replace(/^wss?:\\/\\//i, "").split("/")[0];
+const lavalinkPort = Number(process.env.LAVALINK_PORT || 443);
+const lavalinkPassword = process.env.LAVALINK_PASSWORD || process.env.LAVALINK_AUTHORIZATION || process.env.LAVALINK_SECRET;
+
 client.lavalink = new LavalinkManager({
   nodes: [{
     id: "zoya-railway",
-    host: process.env.LAVALINK_HOST || "zoya-lavalink-production.up.railway.app",
-    port: Number(process.env.LAVALINK_PORT || 443),
-    authorization: process.env.LAVALINK_PASSWORD,
-    secure: String(process.env.LAVALINK_SECURE || "true").toLowerCase() === "true",
+    host: lavalinkHost,
+    port: lavalinkPort,
+    authorization: lavalinkPassword,
+    secure: String(process.env.LAVALINK_SECURE ?? (lavalinkPort === 443 ? "true" : "false")).toLowerCase() === "true",
+    requestTimeout: 10000,
     retryAmount: 10,
     retryDelay: 5000
   }],
@@ -116,7 +122,7 @@ function saveTicketConfigs() {
   fs.writeFileSync(TICKET_CONFIG_FILE, JSON.stringify(Object.fromEntries(ticketConfigs), null, 2));
 }
 function ticketEmbed(title, description) {
-  return new EmbedBuilder().setColor(0x7C4DFF).setTitle(title).setDescription(description)
+  return zoyaEmbed(new EmbedBuilder()).setColor(0x7C4DFF).setTitle(title).setDescription(description)
     .setFooter({ text: "Zoya Bot • Ticket Support" }).setTimestamp();
 }
 
@@ -279,8 +285,13 @@ function getAntiNukeWhitelist(guildId) {
 
 // Lavalink v4 music engine. Credentials are supplied by Railway environment variables.
 
+function zoyaEmbed(builder) {
+  if (!builder.data.footer) builder.setFooter({ text: "Zoya Bot" });
+  return builder;
+}
+
 function embed(title, description) {
-  return new EmbedBuilder()
+  return zoyaEmbed(new EmbedBuilder())
     .setColor(0x5865F2)
     .setTitle(title)
     .setDescription(description)
@@ -313,7 +324,7 @@ function makeLiveStatusEmbed() {
   const ramText = totalHostRamGb >= 1
     ? usedHostRamGb.toFixed(2) + " / " + totalHostRamGb.toFixed(2) + " GB (host)"
     : (usedHostRamGb * 1024).toFixed(0) + " / " + (totalHostRamGb * 1024).toFixed(0) + " MB (host)";
-  return new EmbedBuilder()
+  return zoyaEmbed(new EmbedBuilder())
     .setColor(0x2ECC71)
     .setTitle("『 ZOYA BOT 』 • LIVE STATUS")
     .setDescription("**<:green_check:1581300414131867779> BOT IS ONLINE**\\n<:ms_statusup:1581298354539733153> Live connection monitoring")
@@ -410,8 +421,12 @@ client.once("ready", async () => {
 client.once("ready", async () => {
   console.log(`Logged in as ${client.user.tag}`);
   try {
-    await client.lavalink.init({ id: client.user.id, username: client.user.username });
-    console.log("[LAVALINK] Manager initialized.");
+    if (!lavalinkPassword) {
+      console.error("[LAVALINK] Missing password. Add LAVALINK_PASSWORD (or LAVALINK_AUTHORIZATION) in Railway Variables.");
+    } else {
+      await client.lavalink.init({ id: client.user.id, username: client.user.username });
+      console.log("[LAVALINK] Manager initialized.");
+    }
   } catch (error) {
     console.error("[LAVALINK] Initialization failed:", error);
   }
@@ -938,7 +953,7 @@ client.on("messageCreate", async message => {
     const totalCommands = categories.reduce((sum, category) => sum + category.commands.length, 0);
     const makePage = index => {
       if (index === -1) {
-        const overview = new EmbedBuilder()
+        const overview = zoyaEmbed(new EmbedBuilder())
           .setColor(0x7C4DFF)
           .setTitle("<a:article_gif:1581998449178714226> Zoya / COMMAND GUIDE")
           .setDescription(
@@ -958,7 +973,7 @@ client.on("messageCreate", async message => {
         return overview;
       }
       const category = categories[index];
-      const detail = new EmbedBuilder()
+      const detail = zoyaEmbed(new EmbedBuilder())
         .setColor(0x7C4DFF)
         .setTitle(category.emoji + " Zoya / " + category.name.toUpperCase())
         .setDescription(
@@ -1062,7 +1077,7 @@ client.on("messageCreate", async message => {
     const latency = client.ws.ping;
     return message.reply({
       embeds: [
-        new EmbedBuilder()
+        zoyaEmbed(new EmbedBuilder())
           .setColor(0x5865F2)
           .setTitle("<:discord:1581994416183181372> Zoya Bot • Pong!")
           .setDescription(
@@ -1266,7 +1281,8 @@ client.on("messageCreate", async message => {
         const searchQuery = isSpotifySearch ? "spsearch:" + query.slice(8).trim() : query;
         const result = await player.search({ query: searchQuery }, message.author);
         if (!result?.tracks?.length) return message.reply({ embeds: [embed("No results", "No playable tracks found. If this is a Spotify link, LavaSrc must be enabled on the Lavalink server.")] });
-        const tracks = result.loadType === "PLAYLIST_LOADED" ? result.tracks : [result.tracks[0]];
+        const isPlaylist = String(result.loadType || "").toLowerCase().includes("playlist") || Boolean(result.playlistInfo?.name);
+        const tracks = isPlaylist ? result.tracks : [result.tracks[0]];
         await player.queue.add(tracks);
         if (!player.playing && !player.paused) await player.play();
         return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Added to music queue", tracks.length + " track(s) added via Lavalink.\n**First:** " + tracks[0].info.title)] });
@@ -1306,7 +1322,7 @@ client.on("messageCreate", async message => {
       await player.setVolume(volume);
       return message.reply({ embeds: [embed("Volume updated", "Volume: **" + volume + "%**.")] });
     }
-    return message.reply({ embeds: [embed("ZOYA Music", "`!music play <song / YouTube URL / Spotify URL>`\n`!music pause` / `resume` / `skip` / `stop`\n`!music queue` / `nowplaying` / `shuffle`\n`!music loop off|track|queue`\n`!music volume 0-100`")] });
+    return message.reply({ embeds: [embed("Zoya Music", "`!music play <song / YouTube URL / Spotify URL>`\n`!music pause` / `resume` / `skip` / `stop`\n`!music queue` / `nowplaying` / `shuffle`\n`!music loop off|track|queue`\n`!music volume 0-100`")] });
   }
 
   if (command === "!purge") {
@@ -1445,7 +1461,7 @@ client.on("interactionCreate", async interaction => {
   if (!interaction.isChatInputCommand()) return;
   if (interaction.commandName !== "help") return;
 
-  const helpEmbed = new EmbedBuilder()
+  const helpEmbed = zoyaEmbed(new EmbedBuilder())
     .setColor(0x7C4DFF)
     .setTitle("<a:article_gif:1581998449178714226> Zoya BOT / HELP MENU")
     .setDescription(
