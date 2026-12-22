@@ -531,12 +531,23 @@ function embed(title, description) {
     .setTimestamp();
 }
 
-const STATUS_SETTINGS_FILE = path.join(__dirname, "status-settings.json");
+const STATUS_DATA_DIR = process.env.STATUS_DATA_DIR || "/data";
+try { fs.mkdirSync(STATUS_DATA_DIR, { recursive: true }); } catch (_) {}
+const STATUS_SETTINGS_FILE = path.join(STATUS_DATA_DIR, "status-settings.json");
+const LEGACY_STATUS_SETTINGS_FILE = path.join(__dirname, "status-settings.json");
 let statusSettings = {};
-try { statusSettings = JSON.parse(fs.readFileSync(STATUS_SETTINGS_FILE, "utf8")); } catch (_) {}
+try {
+  statusSettings = JSON.parse(fs.readFileSync(STATUS_SETTINGS_FILE, "utf8"));
+} catch (_) {
+  try {
+    statusSettings = JSON.parse(fs.readFileSync(LEGACY_STATUS_SETTINGS_FILE, "utf8"));
+    fs.writeFileSync(STATUS_SETTINGS_FILE, JSON.stringify(statusSettings, null, 2));
+  } catch (_) {}
+}
 let statusRefreshTimer = null;
 
 function saveStatusSettings() {
+  fs.mkdirSync(STATUS_DATA_DIR, { recursive: true });
   fs.writeFileSync(STATUS_SETTINGS_FILE, JSON.stringify(statusSettings, null, 2));
 }
 
