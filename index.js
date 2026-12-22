@@ -189,6 +189,10 @@ const AFK_DATA_DIR = process.env.AFK_DATA_DIR || "/data";
 const AFK_FILE = path.join(AFK_DATA_DIR, "afk-vc-settings.json");
 try {
   fs.mkdirSync(AFK_DATA_DIR, { recursive: true });
+  const legacyAfkFile = path.join(__dirname, "data", "afk-vc-settings.json");
+  if (!fs.existsSync(AFK_FILE) && fs.existsSync(legacyAfkFile)) {
+    fs.copyFileSync(legacyAfkFile, AFK_FILE);
+  }
   const savedAfk = JSON.parse(fs.readFileSync(AFK_FILE, "utf8"));
   for (const [guildId, channelId] of Object.entries(savedAfk)) afkChannels.set(guildId, channelId);
 } catch (_) {}
