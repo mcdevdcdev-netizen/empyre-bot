@@ -1824,6 +1824,7 @@ client.once("ready", async () => {
   try {
     const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
 const commands = [
+      new SlashCommandBuilder().setName("rules").setDescription("Show server rules and guidelines"),
       new SlashCommandBuilder().setName("automod").setDescription("Configure Discord AutoMod").addStringOption(o => o.setName("action").setDescription("on, off, or status").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})),
       new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
       new SlashCommandBuilder().setName("premium").setDescription("View Zoya Premium and support server").addSubcommand(sc => sc.setName("bot").setDescription("Show the Zoya support server link")).addSubcommand(sc => sc.setName("access").setDescription("Grant premium access to a server (bot owner only)").addStringOption(o => o.setName("server_id").setDescription("Discord server ID").setRequired(true))),
@@ -1926,6 +1927,26 @@ client.on("interactionCreate", async interaction => {
 
   if (!interaction.isChatInputCommand()) return;
   const guild = interaction.guild, member = interaction.member, command = interaction.commandName;
+  if (command === "rules") {
+    const rulesEmbed = zoyaEmbed(new EmbedBuilder())
+      .setColor(0x7C4DFF)
+      .setTitle("<:bookandquil:1582827105513771142> Zoya Bot • Rules")
+      .setDescription(
+        "**Please follow these server rules:**\n\n" +
+        "<:ms_tick:1581299667256484012> **1. Respect everyone** — No harassment, hate speech, threats, or abusive behaviour.\n" +
+        "<:blocky_danger:1582827150749466904> **2. No spam** — Avoid message flooding, repeated text, and excessive mentions.\n" +
+        "<:discord:1581994416183181372> **3. No malicious links** — Do not share scams, phishing links, malware, or suspicious invites.\n" +
+        "<a:config:1581298831260254241> **4. Use commands properly** — Follow command syntax and do not abuse bot features.\n" +
+        "<:1stplace:1581299164925665381> **5. Respect permissions** — Do not attempt to bypass staff or server permissions.\n" +
+        "<:18plus:1581298529102725181> **6. Keep it safe** — Do not share harmful or explicit content.\n\n" +
+        "<:question:1582792900620845127> **Moderation:** Violations may lead to warnings, timeouts, or other staff action.\n" +
+        "<a:online:1581298615928885379> **Need help?** Contact your server staff."
+      )
+      .setFooter({ text: "Zoya Bot • Follow the rules" })
+      .setTimestamp();
+    return interaction.reply({ embeds: [rulesEmbed] });
+  }
+
   if (command === "automod") {
     if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "You need **Manage Server** permission to manage AutoMod.", ephemeral: true });
     const action = interaction.options.getString("action");
