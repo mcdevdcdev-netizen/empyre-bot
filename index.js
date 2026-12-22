@@ -390,33 +390,44 @@ function makeLiveStatusEmbed() {
     .setTimestamp();
 }
 
+const statusRepairsInProgress = new Set();
+
 async function refreshGuildStatus(guildId) {
+  if (statusRepairsInProgress.has(guildId)) return;
   const config = statusSettings[guildId];
   if (!config || config.enabled !== true || !config.channelId || !client.isReady()) return;
-  const guild = client.guilds.cache.get(guildId);
-  if (!guild) return;
-  const channel = await guild.channels.fetch(config.channelId).catch(() => null);
-  if (!channel || !channel.isTextBased() || !channel.isSendable()) return;
-  const payload = { embeds: [makeLiveStatusEmbed()] };
-  if (config.messageId) {
-    const oldMessage = await channel.messages.fetch(config.messageId).catch(() => null);
-    if (oldMessage) {
-      try {
-        await oldMessage.edit(payload);
-        return;
-      } catch (error) {
-        console.error("[STATUS] Edit failed; creating a replacement:", error);
-        config.messageId = null;
-      }
+  statusRepairsInProgress.add(guildId);
+  try {
+    const guild = client.guilds.cache.get(guildId) || await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) return;
+    const channel = await guild.channels.fetch(config.channelId).catch(() => null);
+    if (!channel || !channel.isTextBased() || !channel.isSendable()) {
+      console.error("[STATUS] Status channel missing or not sendable in guild " + guildId);
+      return;
     }
-  }
-  const newMessage = await channel.send(payload).catch(error => {
-    console.error("[STATUS] Send failed:", error);
-    return null;
-  });
-  if (newMessage) {
+    const payload = { embeds: [makeLiveStatusEmbed()] };
+    if (config.messageId) {
+      const oldMessage = await channel.messages.fetch(config.messageId).catch(() => null);
+      if (oldMessage) {
+        try {
+          await oldMessage.edit(payload);
+          return;
+        } catch (error) {
+          console.warn("[STATUS] Existing status could not be edited; recreating:", error?.message || error);
+        }
+      }
+      // Missing/deleted status message: clear its ID so a fresh one is posted.
+      config.messageId = null;
+      try { saveStatusSettings(); } catch (error) { console.error("[STATUS] Could not save cleared message ID:", error); }
+    }
+    const newMessage = await channel.send(payload);
     config.messageId = newMessage.id;
-    try { saveStatusSettings(); } catch (error) { console.error("[STATUS] Save failed:", error); }
+    try { saveStatusSettings(); } catch (error) { console.error("[STATUS] Could not save replacement status ID:", error); }
+    console.log("[STATUS] Live status message created/restored in guild " + guildId);
+  } catch (error) {
+    console.error("[STATUS] Refresh/restore failed in guild " + guildId + ":", error?.message || error);
+  } finally {
+    statusRepairsInProgress.delete(guildId);
   }
 }
 
@@ -424,17 +435,16 @@ async function refreshAllStatuses() {
   for (const guildId of Object.keys(statusSettings)) await refreshGuildStatus(guildId);
 }
 
+// Restore immediately after a manual delete, including deletes performed by moderators.
 client.on("messageDelete", deletedMessage => {
   const guildId = deletedMessage.guildId || deletedMessage.guild?.id;
   if (!guildId) return;
   const config = statusSettings[guildId];
-  if (!config || config.enabled !== true || !config.messageId) return;
-  if (deletedMessage.id !== config.messageId) return;
-
-  console.warn("[STATUS] Live status message deleted; recreating it.");
+  if (!config || config.enabled !== true || !config.messageId || deletedMessage.id !== config.messageId) return;
+  console.warn("[STATUS] Live status message was deleted; restoring it.");
   config.messageId = null;
-  try { saveStatusSettings(); } catch (error) { console.error("[STATUS] Could not save deleted-message state:", error); }
-  refreshGuildStatus(guildId).catch(error => console.error("[STATUS] Auto-restore failed:", error));
+  try { saveStatusSettings(); } catch (error) { console.error("[STATUS] Could not save deleted status state:", error); }
+  setTimeout(() => refreshGuildStatus(guildId), 1200);
 });
 
 client.on("messageDeleteBulk", deletedMessages => {
@@ -442,22 +452,22 @@ client.on("messageDeleteBulk", deletedMessages => {
     const guildId = deletedMessage.guildId || deletedMessage.guild?.id;
     if (!guildId) continue;
     const config = statusSettings[guildId];
-    if (!config || config.enabled !== true || deletedMessage.id !== config.messageId) continue;
-    console.warn("[STATUS] Live status message bulk-deleted; recreating it.");
+    if (!config || config.enabled !== true || !config.messageId || deletedMessage.id !== config.messageId) continue;
+    console.warn("[STATUS] Live status message was bulk-deleted; restoring it.");
     config.messageId = null;
-    try { saveStatusSettings(); } catch (error) { console.error("[STATUS] Could not save bulk-delete state:", error); }
-    refreshGuildStatus(guildId).catch(error => console.error("[STATUS] Bulk auto-restore failed:", error));
+    try { saveStatusSettings(); } catch (error) { console.error("[STATUS] Could not save bulk-deleted status state:", error); }
+    setTimeout(() => refreshGuildStatus(guildId), 1200);
   }
 });
 
 function startStatusRefreshLoop() {
   if (statusRefreshTimer) clearInterval(statusRefreshTimer);
   refreshAllStatuses().catch(error => console.error("[STATUS] Initial refresh failed:", error));
+  // Backup recovery: if Discord does not deliver a delete event, detect the missing message shortly after.
   statusRefreshTimer = setInterval(() => {
-    refreshAllStatuses().catch(error => console.error("[STATUS] Refresh failed:", error));
-  }, 60 * 1000);
+    refreshAllStatuses().catch(error => console.error("[STATUS] Refresh/recovery loop failed:", error));
+  }, 15 * 1000);
 }
-
 
 client.once("ready", async () => {
   for (const [guildId, channelId] of afkChannels) {
