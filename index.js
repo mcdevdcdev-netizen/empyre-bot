@@ -99,21 +99,32 @@ client.lavalink.on("trackError", async (player, failedTrack, payload) => {
   // Recover from provider-specific playback blocks by trying other enabled sources once.
   if (title && !musicFallbackGuilds.has(player.guildId)) {
     musicFallbackGuilds.add(player.guildId);
-    const searchText = (author + " " + title).trim();
-    // Do not retry YouTube after a YouTube login/bot-check failure.
-    // SoundCloud is the only alternate source attempted here.
+    const cleanTitle = title
+      .replace(/\b(official|music|video|audio|lyrics?|4k|hd)\b/gi, " ")
+      .replace(/[|()[\]{}]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const requester = failedTrack?.requester || failedTrack?.userData?.requester || null;
+    // YouTube can reject individual videos with login/bot checks. Retry on the
+    // enabled SoundCloud source using both the cleaned title and artist/title.
     try {
-      const fallback = await player.search({ query: "scsearch:" + searchText }, failedTrack?.requester || null);
-      const fallbackTrack = fallback?.tracks?.find(item =>
-        item?.info?.identifier !== failedTrack?.info?.identifier &&
-        String(item?.info?.sourceName || "").toLowerCase() === "soundcloud"
-      );
+      let fallbackTrack = null;
+      for (const searchText of [cleanTitle, (author + " " + cleanTitle).trim()].filter(Boolean)) {
+        const fallback = await player.search({ query: "scsearch:" + searchText }, requester);
+        fallbackTrack = fallback?.tracks?.find(item =>
+          item?.info?.identifier !== failedTrack?.info?.identifier &&
+          String(item?.info?.sourceName || "").toLowerCase() === "soundcloud"
+        ) || null;
+        if (fallbackTrack) break;
+      }
       if (fallbackTrack) {
         await player.queue.add(fallbackTrack);
-        await player.play();
-        if (channel) await channel.send({ embeds: [embed("Trying alternate source", "Trying **" + fallbackTrack.info.title + "** from SoundCloud.")] }).catch(() => {});
+        if (player.queue.current) await player.skip();
+        else await player.play();
+        if (channel) await channel.send({ embeds: [embed("Trying alternate source", "YouTube could not play that video, so Zoya is trying **" + fallbackTrack.info.title + "** from SoundCloud.")] }).catch(() => {});
         return;
       }
+      console.warn("[MUSIC] No SoundCloud fallback result for:", cleanTitle);
     } catch (fallbackError) {
       console.warn("[MUSIC] SoundCloud fallback failed:", fallbackError?.message || fallbackError);
     }
@@ -1564,9 +1575,9 @@ client.on("messageCreate", async message => {
             result = playableSpotifyResult || directSpotifyResult;
           }
         } else {
-          // Prefer Deezer, then YouTube and SoundCloud for plain song-name searches.
+          // Prefer enabled SoundCloud first, then YouTube. Deezer is not enabled on this Lavalink node.
           result = null;
-          for (const source of ["dzsearch:", "ytsearch:", "scsearch:"]) {
+          for (const source of ["scsearch:", "ytsearch:"]) {
             try {
               const candidate = await player.search({ query: source + searchText }, message.author);
               if (candidate?.tracks?.length) { result = candidate; break; }
@@ -1971,7 +1982,7 @@ client.on("interactionCreate", async interaction => {
     const sub=interaction.options.getSubcommand(),gid=guild.id,voice=member.voice?.channel;let player=client.lavalink.getPlayer(gid);
     if(sub==="play"){
       const query=interaction.options.getString("query",true).trim();if(!voice)return interaction.reply({content:"Join a voice channel first.",ephemeral:true});if(!voice.joinable||!voice.speakable)return interaction.reply({content:"I need Connect and Speak permissions.",ephemeral:true});if(!client.lavalink.useable)return interaction.reply({content:"Lavalink is not connected yet.",ephemeral:true});
-      await interaction.deferReply();try{player=player||client.lavalink.createPlayer({guildId:gid,voiceChannelId:voice.id,textChannelId:interaction.channelId,selfDeaf:false,selfMute:false,volume:musicVolumes.get(gid)??DEFAULT_MUSIC_VOLUME});if(player.voiceChannelId!==voice.id)await player.changeVoiceState({voiceChannelId:voice.id});await player.connect();let result=null;if(/^https?:\/\//i.test(query)){try{result=await player.search({query},interaction.user);}catch(e){console.warn("[SLASH MUSIC]",e?.message||e);}}else{for(const source of ["dzsearch:","ytsearch:","scsearch:"]){try{const found=await player.search({query:source+query},interaction.user);if(found?.tracks?.length){result=found;break;}}catch(e){console.warn("[SLASH MUSIC]",e?.message||e);}}}if(!result?.tracks?.length)return interaction.editReply("No playable tracks found. Check Lavalink sources.");const track=result.tracks[0],idle=!player.playing&&!player.paused&&!player.queue.current;await player.queue.add(track);if(idle)await player.play();return interaction.editReply("Added **"+track.info.title+"** to the queue.");}catch(e){console.error("[SLASH MUSIC]",e);return interaction.editReply("Music error: "+(e.message||"Could not play."));}
+      await interaction.deferReply();try{player=player||client.lavalink.createPlayer({guildId:gid,voiceChannelId:voice.id,textChannelId:interaction.channelId,selfDeaf:false,selfMute:false,volume:musicVolumes.get(gid)??DEFAULT_MUSIC_VOLUME});if(player.voiceChannelId!==voice.id)await player.changeVoiceState({voiceChannelId:voice.id});await player.connect();let result=null;if(/^https?:\/\//i.test(query)){try{result=await player.search({query},interaction.user);}catch(e){console.warn("[SLASH MUSIC]",e?.message||e);}}else{for(const source of ["scsearch:","ytsearch:"]){try{const found=await player.search({query:source+query},interaction.user);if(found?.tracks?.length){result=found;break;}}catch(e){console.warn("[SLASH MUSIC]",e?.message||e);}}}if(!result?.tracks?.length)return interaction.editReply("No playable tracks found. Check Lavalink sources.");const track=result.tracks[0],idle=!player.playing&&!player.paused&&!player.queue.current;await player.queue.add(track);if(idle)await player.play();return interaction.editReply("Added **"+track.info.title+"** to the queue.");}catch(e){console.error("[SLASH MUSIC]",e);return interaction.editReply("Music error: "+(e.message||"Could not play."));}
     }
     if(!player)return interaction.reply({content:"Nothing is playing. Use /music play.",ephemeral:true});
     if(sub==="pause"){if(!player.playing)return interaction.reply({content:"Nothing is playing.",ephemeral:true});await player.pause();return interaction.reply("Playback paused.");}
