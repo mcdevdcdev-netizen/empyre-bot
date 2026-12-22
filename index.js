@@ -1318,12 +1318,11 @@ client.on("messageCreate", async message => {
             console.warn("[MUSIC] Direct URL load failed:", urlError?.message || urlError);
             result = null;
           }
-          // Spotify search results are metadata-only in some Lavalink setups.
-          // Force a playable-provider lookup even if LavaSrc returned a Spotify track object.
-          const spotifyOnlyResult = result?.tracks?.length &&
-            result.tracks.every(item => /spotify/i.test(String(item?.info?.sourceName || item?.pluginInfo?.sourceName || "")));
-          if ((!result?.tracks?.length || spotifyOnlyResult) && /open\.spotify\.com\/(track|album|playlist)/i.test(query)) {
-            if (spotifyOnlyResult) result = null;
+          // Spotify URLs can resolve to metadata-only tracks. Always try
+          // playable providers using the Spotify oEmbed title before queueing.
+          if (/open\\.spotify\\.com\\/(track|album|playlist)/i.test(query)) {
+            const directSpotifyResult = result;
+            let playableSpotifyResult = null;
             try {
               const cleanUrl = new URL(query);
               cleanUrl.search = "";
@@ -1335,13 +1334,17 @@ client.on("messageCreate", async message => {
                 const spotifyArtist = String(metadata.author_name || "").trim();
                 if (spotifyTitle) {
                   const spotifySearch = (spotifyArtist + " " + spotifyTitle).trim();
-                  console.log("[MUSIC] Spotify metadata fallback:", spotifySearch);
+                  console.log("[MUSIC] Spotify playable-provider lookup:", spotifySearch);
                   for (const source of ["dzsearch:", "ytsearch:", "scsearch:"]) {
                     try {
                       const candidate = await player.search({ query: source + spotifySearch }, message.author);
-                      if (candidate?.tracks?.length) { result = candidate; break; }
+                      if (candidate?.tracks?.length) {
+                        playableSpotifyResult = candidate;
+                        console.log("[MUSIC] Spotify matched playable source:", source);
+                        break;
+                      }
                     } catch (sourceError) {
-                      console.warn("[MUSIC] Spotify metadata " + source + " failed:", sourceError?.message || sourceError);
+                      console.warn("[MUSIC] Spotify " + source + " failed:", sourceError?.message || sourceError);
                     }
                   }
                 }
@@ -1351,6 +1354,7 @@ client.on("messageCreate", async message => {
             } catch (metadataError) {
               console.warn("[MUSIC] Spotify metadata lookup failed:", metadataError?.message || metadataError);
             }
+            result = playableSpotifyResult || directSpotifyResult;
           }
         } else {
           // Prefer Deezer, then YouTube and SoundCloud for plain song-name searches.
