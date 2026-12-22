@@ -274,7 +274,7 @@ function saveLogSettings() {
 const logChannels = new Map(Object.entries(logSettings).filter(([, v]) => v && v.channelId).map(([id, v]) => [id, v.channelId]));
 const logsEnabled = new Set(Object.entries(logSettings).filter(([, v]) => v && v.enabled === true).map(([id]) => id));
 const logCategoryChannels = new Map(Object.entries(logSettings).filter(([, v]) => v && v.channels).map(([id, v]) => [id, v.channels]));
-const LOG_CATEGORY_NAME = "ㆍ✿ㆍꜱᴜʀᴠɪᴠᴀʟ ᴡᴏʀʟᴅ";
+const LOG_CATEGORY_NAME = "ㆍ✿ㆍʟᴏɢs";
 const LOG_CHANNEL_DEFS = {
   voice: "✿ㆍ『🔊』ㆍᴠᴏɪᴄᴇ",
   message: "✿ㆍ『💬』ㆍᴍᴇssᴀɢᴇ",
@@ -298,7 +298,7 @@ async function setupLogChannels(guild) {
     const channel = guild.channels.cache.get(id) || await guild.channels.fetch(id).catch(() => null);
     if (channel && channel.id !== guild.id) await channel.delete("Rebuilding Zoya Bot log channels").catch(error => console.warn("[LOGS] Could not delete old log channel:", error.message));
   }
-  const oldCategory = guild.channels.cache.find(c => c.type === ChannelType.GuildCategory && c.name === LOG_CATEGORY_NAME);
+  const oldCategory = (previous.categoryId && (guild.channels.cache.get(previous.categoryId) || await guild.channels.fetch(previous.categoryId).catch(() => null))) || guild.channels.cache.find(c => c.type === ChannelType.GuildCategory && c.name === "ㆍ✿ㆍꜱᴜʀᴠɪᴠᴀʟ ᴡᴏʀʟᴅ");
   if (oldCategory) {
     const children = guild.channels.cache.filter(c => c.parentId === oldCategory.id);
     for (const child of children.values()) {
