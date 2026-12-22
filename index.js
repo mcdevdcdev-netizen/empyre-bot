@@ -1806,8 +1806,14 @@ async function setZoyaAutoMod(guild, enabled) {
   for (const definition of definitions) {
     const existing = owned.find(rule => rule.name === definition.name);
     const payload = { ...definition, eventType: 1, enabled: true, exemptRoles: [], exemptChannels: [] };
-    if (existing) await existing.edit(payload);
-    else await guild.autoModerationRules.create(payload, "Zoya AutoMod setup");
+    if (existing) {
+      await existing.edit(payload);
+      continue;
+    }
+    // Discord allows only one native AutoMod rule with the SPAM (trigger type 3) trigger.
+    // Reuse an existing server spam rule rather than attempting to create a second one.
+    if (definition.triggerType === 3 && rules.some(rule => rule.triggerType === 3)) continue;
+    await guild.autoModerationRules.create(payload, "Zoya AutoMod setup");
   }
   let raidSettings = {}; try { raidSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-raid-settings.json"), "utf8")); } catch (_) {}
   raidSettings[guild.id] = true; fs.writeFileSync(path.join(__dirname, "anti-raid-settings.json"), JSON.stringify(raidSettings, null, 2));
