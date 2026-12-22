@@ -69,7 +69,7 @@ client.lavalink = new LavalinkManager({
   client: { id: process.env.CLIENT_ID || process.env.DISCORD_CLIENT_ID || "0", username: "ZOYA BOT" },
   autoSkip: true,
   playerOptions: {
-    defaultSearchPlatform: "ytmsearch",
+    defaultSearchPlatform: "ytsearch",
     onDisconnect: { autoReconnect: true, destroyPlayer: false },
     onEmptyQueue: { destroyAfterMs: 60000, destroyPlayer: true }
   },
