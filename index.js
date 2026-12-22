@@ -138,7 +138,17 @@ const ai = new GoogleGenAI({
 });
 
 const aiEnabled = new Set();
-const welcomeChannels = new Map();
+const WELCOME_SETTINGS_FILE = path.join(__dirname, "welcome-settings.json");
+let welcomeSettings = {};
+try { welcomeSettings = JSON.parse(fs.readFileSync(WELCOME_SETTINGS_FILE, "utf8")); } catch (_) {}
+function saveWelcomeSettings() { fs.writeFileSync(WELCOME_SETTINGS_FILE, JSON.stringify(welcomeSettings, null, 2)); }
+function getWelcomeEmbed(member) {
+  const cfg = welcomeSettings[member.guild.id] || {};
+  const replace = value => String(value || "").replace(/\{user\}/gi, member.toString()).replace(/\{username\}/gi, member.user.username).replace(/\{server\}/gi, member.guild.name).replace(/\{count\}/gi, String(member.guild.memberCount));
+  const e = new EmbedBuilder().setColor(0x7C4DFF).setTitle(replace(cfg.title || "Welcome to {server}!")).setDescription(replace(cfg.description || "Welcome {user}! You are member **#{count}**.")).setThumbnail(member.user.displayAvatarURL({ extension: "png", size: 256 })).setFooter({ text: member.guild.name });
+  if (cfg.image) e.setImage(cfg.image);
+  return e;
+}
 const LOG_SETTINGS_FILE = path.join(__dirname, "logs-settings.json");
 let logSettings = {};
 try { logSettings = JSON.parse(fs.readFileSync(LOG_SETTINGS_FILE, "utf8")); } catch (_) { logSettings = {}; }
@@ -535,11 +545,11 @@ client.on("guildMemberAdd", async member => {
   } catch (error) {
     console.error("[AUTO ROLE] Could not assign role:", error?.message || error);
   }
-  const channelId = welcomeChannels.get(member.guild.id);
-  if (!channelId) return;
-  const channel = await member.guild.channels.fetch(channelId).catch(() => null);
+  const welcomeConfig = welcomeSettings[member.guild.id];
+  if (!welcomeConfig?.enabled || !welcomeConfig.channelId) return;
+  const channel = await member.guild.channels.fetch(welcomeConfig.channelId).catch(() => null);
   if (!channel || !channel.isTextBased() || !channel.isSendable()) return;
-  channel.send({ embeds: [embed("Welcome to Zoya Bot!", `Welcome ${member}!\nYou are member **#${member.guild.memberCount}**.`)] }).catch(console.error);
+  channel.send({ embeds: [getWelcomeEmbed(member)] }).catch(console.error);
 });
 
 async function sendLog(guild, title, description) {
@@ -1323,21 +1333,18 @@ client.on("messageCreate", async message => {
   }
 
   if (command === "!welcome") {
-    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
-      return message.reply("You need Manage Server permission.");
-    }
-
-    if (args[1] === "on") {
-      welcomeChannels.set(message.guild.id, message.channel.id);
-      return message.reply("Welcome messages enabled in this channel.");
-    }
-
-    if (args[1] === "off") {
-      welcomeChannels.delete(message.guild.id);
-      return message.reply("Welcome messages disabled.");
-    }
-
-    return message.reply("Use `!welcome on` or `!welcome off`.");
+    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply("You need Manage Server permission.");
+    const id = message.guild.id;
+    const cfg = welcomeSettings[id] || { channelId: message.channel.id, enabled: false, title: "Welcome to {server}!", description: "Welcome {user}! You are member **#{count}**.", image: "" };
+    const sub = (args[1] || "").toLowerCase();
+    if (sub === "on") { if (!cfg.channelId) cfg.channelId = message.channel.id; cfg.enabled = true; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome messages enabled in <#" + cfg.channelId + ">."); }
+    if (sub === "off") { cfg.enabled = false; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome messages disabled."); }
+    if (sub === "channel") { const channel = message.mentions.channels.first(); if (!channel || !channel.isTextBased() || !channel.isSendable()) return message.reply("Usage: `!welcome channel #channel`"); cfg.channelId = channel.id; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome channel saved: " + channel); }
+    if (sub === "title" || sub === "desc" || sub === "description") { const value = message.content.trim().split(/\s+/).slice(2).join(" "); if (!value) return message.reply("Add text after `!welcome " + sub + "`."); if (sub === "title") cfg.title = value.slice(0, 256); else cfg.description = value.slice(0, 4000); welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome " + (sub === "title" ? "title" : "description") + " updated."); }
+    if (sub === "image") { const url = args[2] || ""; if (url && !/^https?:\/\//i.test(url)) return message.reply("Use a direct image URL beginning with https:// or http://."); cfg.image = url; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply(url ? "Welcome banner image saved." : "Welcome banner image removed."); }
+    if (sub === "preview") return message.reply({ embeds: [getWelcomeEmbed(message.member)] });
+    if (sub === "reset") { welcomeSettings[id] = { channelId: cfg.channelId, enabled: cfg.enabled, title: "Welcome to {server}!", description: "Welcome {user}! You are member **#{count}**.", image: "" }; saveWelcomeSettings(); return message.reply("Welcome text and image reset to defaults."); }
+    return message.reply("**Welcome setup**\n`!welcome channel #channel`\n`!welcome title Your title`\n`!welcome desc Your main description`\n`!welcome image https://image-url` (blank URL removes image)\n`!welcome preview`\n`!welcome on/off`\n`!welcome reset`\n\n**Placeholders:** `{user}`, `{username}`, `{server}`, `{count}`.");
   }
 
   if (command === "!logs") {
@@ -1728,7 +1735,7 @@ client.on("interactionCreate", async interaction => {
         "**General & AI**\\n" +
         "`!help`, `!ping`, `!ai on/off`, `!make images <prompt>`\\n\\n" +
         "**Server setup & logs**\\n" +
-        "`!welcome on/off`, `!logs #channel/on/off`, `!status #channel/on/off`\\n\\n" +
+        "`!welcome channel/title/desc/image/preview/on/off`, `!logs #channel/on/off`, `!status #channel/on/off`\\n\\n" +
         "**Tickets**\\n" +
         "`!ticket setup @SupportRole`, `!ticket panel`, `!ticket claim`, `!ticket close`, `!ticket reopen`, `!ticket add @member`, `!ticket remove @member`, `!ticket delete`\\n\\n" +
         "**Giveaways**\\n" +
