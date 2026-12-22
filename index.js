@@ -620,11 +620,68 @@ client.on("guildMemberAdd", async member => {
   } catch (error) {
     console.error("[AUTO ROLE] Could not assign role:", error?.message || error);
   }
-  const welcomeConfig = welcomeSettings[member.guild.id];
-  if (!welcomeConfig?.enabled || !welcomeConfig.channelId) return;
-  const channel = await member.guild.channels.fetch(welcomeConfig.channelId).catch(() => null);
-  if (!channel || !channel.isTextBased() || !channel.isSendable()) return;
-  channel.send({ embeds: [getWelcomeEmbed(member)] }).catch(console.error);
+  // Welcome every new member by default. An explicit !welcome off still disables it.
+  let welcomeConfig = welcomeSettings[member.guild.id];
+  if (welcomeConfig?.enabled === false) return;
+
+  let channel = welcomeConfig?.channelId
+    ? await member.guild.channels.fetch(welcomeConfig.channelId).catch(() => null)
+    : null;
+
+  const canSendWelcome = async candidate => {
+    if (!candidate || !candidate.isTextBased() || !candidate.isSendable()) return false;
+    const me = member.guild.members.me || await member.guild.members.fetchMe().catch(() => null);
+    const perms = me ? candidate.permissionsFor(me) : null;
+    return !!perms?.has([
+      PermissionsBitField.Flags.ViewChannel,
+      PermissionsBitField.Flags.SendMessages,
+      PermissionsBitField.Flags.EmbedLinks
+    ]);
+  };
+
+  if (!(await canSendWelcome(channel))) {
+    channel = null;
+    const systemChannel = member.guild.systemChannel;
+    if (await canSendWelcome(systemChannel)) channel = systemChannel;
+  }
+
+  if (!channel) {
+    const candidates = await member.guild.channels.fetch().catch(() => null);
+    if (candidates) {
+      for (const candidate of candidates
+        .filter(c => c && c.type === 0)
+        .sort((a, b) => a.rawPosition - b.rawPosition)
+        .values()) {
+        if (await canSendWelcome(candidate)) { channel = candidate; break; }
+      }
+    }
+  }
+
+  if (!channel) {
+    console.error("[WELCOME] No sendable text channel found in guild " + member.guild.id +
+      ". Give Zoya View Channel, Send Messages and Embed Links permissions.");
+    return;
+  }
+
+  welcomeSettings[member.guild.id] = {
+    ...(welcomeConfig || {}),
+    channelId: channel.id,
+    enabled: true,
+    title: welcomeConfig?.title || "Welcome to {server}!",
+    description: welcomeConfig?.description || "Welcome {user}! You are member **#{count}**.",
+    image: welcomeConfig?.image || ""
+  };
+  try { saveWelcomeSettings(); } catch (error) {
+    console.error("[WELCOME] Could not persist settings:", error?.message || error);
+  }
+
+  try {
+    await channel.send({ embeds: [getWelcomeEmbed(member)] });
+    console.log("[WELCOME] Welcomed " + member.user.tag + " in #" + channel.name +
+      " (" + member.guild.id + ")");
+  } catch (error) {
+    console.error("[WELCOME] Failed to send welcome for " + member.user.tag + ":", error?.message || error);
+  }
 });
 
 async function sendLog(guild, title, description) {
