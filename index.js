@@ -1309,8 +1309,14 @@ client.on("messageCreate", async message => {
         const isSpotifySearch = query.toLowerCase().startsWith("spotify ");
         const isDirectUrl = /^https?:\/\//i.test(query);
         const searchQuery = isSpotifySearch ? "spsearch:" + query.slice(8).trim() : (isDirectUrl ? query : "scsearch:" + query);
-        const result = await player.search({ query: searchQuery }, message.author);
-        if (!result?.tracks?.length) return message.reply({ embeds: [embed("No results", "No playable tracks found. If this is a Spotify link, LavaSrc must be enabled on the Lavalink server.")] });
+        let result = await player.search({ query: searchQuery }, message.author);
+        // SoundCloud's built-in Lavalink source can fail on newer AAC-HLS results.
+        // If it returns nothing, retry the same title on the YouTube source.
+        if (!result?.tracks?.length && !isDirectUrl && !isSpotifySearch) {
+          console.warn("[MUSIC] SoundCloud returned no tracks; trying YouTube search.");
+          result = await player.search({ query: "ytsearch:" + query }, message.author);
+        }
+        if (!result?.tracks?.length) return message.reply({ embeds: [embed("No results", "No playable tracks found from SoundCloud or YouTube. Try another song title or a direct track URL.")] });
         const track = result.tracks[0];
         // Direct playback: replace the current track instead of adding to a queue.
         if (player.playing || player.paused || player.queue.current) await player.stopPlaying(true, false);
