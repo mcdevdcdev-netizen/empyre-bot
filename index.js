@@ -78,15 +78,37 @@ client.lavalink = new LavalinkManager({
 
 client.on("raw", data => client.lavalink.sendRawData(data));
 client.lavalink.on("trackStart", (player, track, payload) => {
+  musicFallbackGuilds.delete(player.guildId);
   console.log("[MUSIC] TRACK_START", JSON.stringify({ guildId: player.guildId, title: track?.info?.title, payload }));
   const channel = client.channels.cache.get(player.textChannelId);
   if (channel) channel.send({ embeds: [embed("<a:minecreft:1581298392271691919> Now Playing", "**" + track.info.title + "**\nRequested by " + (track.requester?.tag || track.requester?.username || "Unknown") + (track.info.uri ? "\n" + track.info.uri : ""))] }).catch(() => {});
 });
-client.lavalink.on("trackError", (player, track, payload) => {
+const musicFallbackGuilds = new Set();
+client.lavalink.on("trackError", async (player, track, payload) => {
   console.error("[MUSIC] TRACK_ERROR", JSON.stringify({ guildId: player.guildId, title: track?.info?.title, payload }));
   const channel = client.channels.cache.get(player.textChannelId);
-  if (channel) channel.send({ embeds: [embed("Music playback error", payload?.exception?.message || "The track could not be played.")] }).catch(() => {});
+  const source = String(track?.info?.sourceName || "").toLowerCase();
+  const title = track?.info?.title || "";
+  const author = track?.info?.author || "";
+  // YouTube frequently blocks Lavalink with login/bot checks. Try the same song on SoundCloud once.
+  if (source === "youtube" && title && !musicFallbackGuilds.has(player.guildId)) {
+    musicFallbackGuilds.add(player.guildId);
+    try {
+      const fallback = await player.search({ query: "scsearch:" + author + " " + title }, track?.requester || null);
+      const fallbackTrack = fallback?.tracks?.[0];
+      if (fallbackTrack) {
+        await player.queue.add(fallbackTrack);
+        await player.play();
+        if (channel) await channel.send({ embeds: [embed("<:green_check:1581300414131867779> SoundCloud fallback", "YouTube blocked this track, so Zoya is trying **" + fallbackTrack.info.title + "** from SoundCloud.")] }).catch(() => {});
+        return;
+      }
+    } catch (fallbackError) {
+      console.error("[MUSIC] SOUNDCLOUD_FALLBACK_ERROR", fallbackError?.message || fallbackError);
+    }
+  }
+  if (channel) channel.send({ embeds: [embed("Music playback failed", payload?.exception?.message || "This track is unavailable. Try another song or link.")] }).catch(() => {});
 });
+
 client.lavalink.on("trackStuck", (player, track, payload) => {
   console.error("[MUSIC] TRACK_STUCK", JSON.stringify({ guildId: player.guildId, title: track?.info?.title, payload }));
 });
