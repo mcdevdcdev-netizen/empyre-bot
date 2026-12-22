@@ -50,7 +50,7 @@ const client = new Client({
 });
 
 const rawLavalinkHost = process.env.LAVALINK_HOST || "zoya-lavalink-production.up.railway.app";
-const lavalinkHost = rawLavalinkHost.replace(/^https?:\\/\\//i, "").replace(/^wss?:\\/\\//i, "").split("/")[0];
+const lavalinkHost = rawLavalinkHost.replace("https://", "").replace("http://", "").replace("wss://", "").replace("ws://", "").split("/")[0];
 const lavalinkPort = Number(process.env.LAVALINK_PORT || 443);
 const lavalinkPassword = process.env.LAVALINK_PASSWORD || process.env.LAVALINK_AUTHORIZATION || process.env.LAVALINK_SECRET;
 
