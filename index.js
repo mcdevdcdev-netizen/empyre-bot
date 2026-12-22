@@ -1616,11 +1616,14 @@ client.once("ready", async () => {
   try {
     const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
     const commands = [
-      new SlashCommandBuilder()
-        .setName("help")
-        .setDescription("Show Zoya Bot commands and prefix guide")
-        .toJSON()
-    ];
+      new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
+      new SlashCommandBuilder().setName("ping").setDescription("Check bot latency"),
+      new SlashCommandBuilder().setName("ai").setDescription("Enable or disable AI chat").addStringOption(o => o.setName("action").setDescription("Turn AI on or off").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"})),
+      new SlashCommandBuilder().setName("welcome").setDescription("Enable or disable welcome messages").addStringOption(o => o.setName("action").setDescription("Turn welcome on or off").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"})),
+      new SlashCommandBuilder().setName("logs").setDescription("Configure server logs").addSubcommand(sc => sc.setName("on").setDescription("Enable logs")).addSubcommand(sc => sc.setName("off").setDescription("Disable logs")).addSubcommand(sc => sc.setName("channel").setDescription("Set log channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))),
+      new SlashCommandBuilder().setName("purge").setDescription("Delete recent messages").addIntegerOption(o => o.setName("amount").setDescription("1 to 500").setMinValue(1).setMaxValue(500).setRequired(true)),
+      new SlashCommandBuilder().setName("music").setDescription("Control music").addSubcommand(sc => sc.setName("play").setDescription("Play a song or URL").addStringOption(o => o.setName("query").setDescription("Song or URL").setRequired(true))).addSubcommand(sc => sc.setName("pause").setDescription("Pause")).addSubcommand(sc => sc.setName("resume").setDescription("Resume")).addSubcommand(sc => sc.setName("skip").setDescription("Skip")).addSubcommand(sc => sc.setName("stop").setDescription("Stop and clear queue")).addSubcommand(sc => sc.setName("queue").setDescription("Show queue")).addSubcommand(sc => sc.setName("nowplaying").setDescription("Show current track")).addSubcommand(sc => sc.setName("shuffle").setDescription("Shuffle queue")).addSubcommand(sc => sc.setName("loop").setDescription("Set loop mode").addStringOption(o => o.setName("mode").setDescription("off, track, or queue").setRequired(true).addChoices({name:"off",value:"off"},{name:"track",value:"track"},{name:"queue",value:"queue"}))).addSubcommand(sc => sc.setName("volume").setDescription("Set volume").addIntegerOption(o => o.setName("level").setDescription("0 to 100").setMinValue(0).setMaxValue(100).setRequired(true)))
+    ].map(c => c.toJSON());
     await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
     console.log("Registered the only slash command: /help");
   } catch (error) {
@@ -1688,13 +1691,61 @@ client.on("interactionCreate", async interaction => {
   }
 
   if (!interaction.isChatInputCommand()) return;
-  if (interaction.commandName !== "help") return;
+  const guild = interaction.guild, member = interaction.member, command = interaction.commandName;
+  if (command === "help") {
+    const e = zoyaEmbed(new EmbedBuilder()).setColor(0x7C4DFF).setTitle("Zoya BOT • COMMANDS").setDescription("Both / slash commands and ! prefix commands are supported.\n\n/ping • !ping\n/ai action:on|off • !ai on|off\n/welcome action:on|off • !welcome on|off\n/logs on|off|channel • !logs ...\n/purge amount • !purge amount\n/music play|pause|resume|skip|stop|queue|nowplaying|shuffle|loop|volume • !music ...\n\nTeam, ticket and giveaway commands still use ! for now.");
+    return interaction.reply({ embeds:[e], ephemeral:true });
+  }
+  if (!guild) return interaction.reply({content:"Use this command in a server.",ephemeral:true});
+  if (command === "ping") return interaction.reply({embeds:[zoyaEmbed(new EmbedBuilder()).setColor(0x5865F2).setTitle("Zoya Bot • Pong!").setDescription("WebSocket latency: "+client.ws.ping+"ms")]});
+  if (command === "ai") {
+    if (!member.permissions.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({content:"Administrator permission required.",ephemeral:true});
+    const action=interaction.options.getString("action",true); if(action==="on") aiEnabled.add(guild.id); else aiEnabled.delete(guild.id);
+    return interaction.reply({content:"AI chat "+(action==="on"?"enabled.":"disabled."),ephemeral:true});
+  }
+  if (command === "welcome") {
+    if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
+    const action=interaction.options.getString("action",true); if(action==="on") welcomeChannels.set(guild.id,interaction.channelId); else welcomeChannels.delete(guild.id);
+    return interaction.reply({content:"Welcome messages "+(action==="on"?"enabled in this channel.":"disabled."),ephemeral:true});
+  }
+  if (command === "logs") {
+    if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
+    const sub=interaction.options.getSubcommand();
+    if(sub==="on"){if(!logChannels.has(guild.id))return interaction.reply({content:"Set a channel first with /logs channel.",ephemeral:true});logsEnabled.add(guild.id);logSettings[guild.id]={channelId:logChannels.get(guild.id),enabled:true};try{saveLogSettings();}catch(e){logsEnabled.delete(guild.id);return interaction.reply({content:"Could not save log settings.",ephemeral:true});}return interaction.reply({content:"Server logs enabled.",ephemeral:true});}
+    if(sub==="off"){logsEnabled.delete(guild.id);logSettings[guild.id]={channelId:logChannels.get(guild.id)||null,enabled:false};try{saveLogSettings();}catch(e){console.error("[LOGS]",e);}return interaction.reply({content:"Server logs disabled.",ephemeral:true});}
+    const ch=interaction.options.getChannel("channel",true);if(!ch.isTextBased())return interaction.reply({content:"Choose a text channel.",ephemeral:true});logChannels.set(guild.id,ch.id);logSettings[guild.id]={channelId:ch.id,enabled:logsEnabled.has(guild.id)};try{saveLogSettings();}catch(e){logChannels.delete(guild.id);return interaction.reply({content:"Could not save log channel.",ephemeral:true});}return interaction.reply({content:"Log channel saved: "+ch,ephemeral:true});
+  }
+  if (command === "purge") {
+    if (!member.permissions.has(PermissionsBitField.Flags.ManageMessages)) return interaction.reply({content:"Manage Messages permission required.",ephemeral:true});
+    await interaction.deferReply({ephemeral:true});let remaining=interaction.options.getInteger("amount",true),removed=0;
+    while(remaining>0){const n=Math.min(100,remaining),batch=await interaction.channel.messages.fetch({limit:n});if(!batch.size)break;const deleted=await interaction.channel.bulkDelete(batch,true);removed+=deleted.size;remaining-=batch.size;if(batch.size<n)break;}
+    sendLog(guild,"Moderation • Messages purged","**Moderator:** "+interaction.user.tag+"\n**Channel:** "+interaction.channel+"\n**Messages deleted:** "+removed);
+    return interaction.editReply("Purge completed. Deleted "+removed+" messages.");
+  }
+  if (command === "music") {
+    const sub=interaction.options.getSubcommand(),gid=guild.id,voice=member.voice?.channel;let player=client.lavalink.getPlayer(gid);
+    if(sub==="play"){
+      const query=interaction.options.getString("query",true).trim();if(!voice)return interaction.reply({content:"Join a voice channel first.",ephemeral:true});if(!voice.joinable||!voice.speakable)return interaction.reply({content:"I need Connect and Speak permissions.",ephemeral:true});if(!client.lavalink.useable)return interaction.reply({content:"Lavalink is not connected yet.",ephemeral:true});
+      await interaction.deferReply();try{player=player||client.lavalink.createPlayer({guildId:gid,voiceChannelId:voice.id,textChannelId:interaction.channelId,selfDeaf:false,selfMute:false,volume:musicVolumes.get(gid)??DEFAULT_MUSIC_VOLUME});if(player.voiceChannelId!==voice.id)await player.changeVoiceState({voiceChannelId:voice.id});await player.connect();let result=null;if(/^https?:\/\//i.test(query)){try{result=await player.search({query},interaction.user);}catch(e){console.warn("[SLASH MUSIC]",e?.message||e);}}else{for(const source of ["dzsearch:","ytsearch:","scsearch:"]){try{const found=await player.search({query:source+query},interaction.user);if(found?.tracks?.length){result=found;break;}}catch(e){console.warn("[SLASH MUSIC]",e?.message||e);}}}if(!result?.tracks?.length)return interaction.editReply("No playable tracks found. Check Lavalink sources.");const track=result.tracks[0],idle=!player.playing&&!player.paused&&!player.queue.current;await player.queue.add(track);if(idle)await player.play();return interaction.editReply("Added **"+track.info.title+"** to the queue.");}catch(e){console.error("[SLASH MUSIC]",e);return interaction.editReply("Music error: "+(e.message||"Could not play."));}
+    }
+    if(!player)return interaction.reply({content:"Nothing is playing. Use /music play.",ephemeral:true});
+    if(sub==="pause"){if(!player.playing)return interaction.reply({content:"Nothing is playing.",ephemeral:true});await player.pause();return interaction.reply("Playback paused.");}
+    if(sub==="resume"){if(!player.paused)return interaction.reply({content:"Playback is not paused.",ephemeral:true});await player.resume();return interaction.reply("Playback resumed.");}
+    if(sub==="skip"){if(!player.queue.current)return interaction.reply({content:"Nothing is playing.",ephemeral:true});await player.skip();return interaction.reply("Skipped current track.");}
+    if(sub==="stop"){await player.stopPlaying(true,false);await player.disconnect();return interaction.reply("Playback stopped and queue cleared.");}
+    if(sub==="queue"){const now=player.queue.current?.info?.title||"Nothing playing",up=(player.queue.tracks||[]).slice(0,10).map((t,i)=>(i+1)+". "+(t.info?.title||"Unknown")).join("\n");return interaction.reply({embeds:[embed("Music Queue","**Now Playing:** "+now+(up?"\n\n**Up Next:**\n"+up:"\nQueue is empty."))]});}
+    if(sub==="nowplaying")return interaction.reply({embeds:[embed("Now Playing",player.queue.current?.info?.title||"Nothing is playing.")]});
+    if(sub==="shuffle"){if(!Array.isArray(player.queue.tracks)||player.queue.tracks.length<2)return interaction.reply({content:"Add at least two tracks first.",ephemeral:true});if(typeof player.queue.shuffle!=="function")return interaction.reply({content:"Shuffle unavailable.",ephemeral:true});await player.queue.shuffle();return interaction.reply("Queue shuffled.");}
+    if(sub==="loop"){const mode=interaction.options.getString("mode",true);player.setRepeatMode(mode);return interaction.reply("Loop mode: "+mode);}
+    if(sub==="volume"){const v=interaction.options.getInteger("level",true);musicVolumes.set(gid,v);await player.setVolume(v);return interaction.reply("Volume set to "+v+"%.");}
+  }
+  return;
 
   const helpEmbed = zoyaEmbed(new EmbedBuilder())
     .setColor(0x7C4DFF)
     .setTitle("<a:article_gif:1581998449178714226> Zoya BOT / HELP MENU")
     .setDescription(
-      "Use **/help** to open this menu. All other commands use the **!** prefix.\n\n" +
+      "Both **/** slash commands and **!** prefix commands are supported.\n\n" +
       "<:1stplace:1581299164925665381> **GENERAL**\n" +
       "`!help` — Open the prefix help menu\n`!ping` — Check bot latency\n\n" +
       "<:amethyst:1581300245575372811> **AI CHAT**\n" +
@@ -1714,7 +1765,7 @@ client.on("interactionCreate", async interaction => {
       "`!music play <song / YouTube URL / Spotify URL>` — Play music\n`!music pause` / `!music resume` / `!music skip` / `!music stop`\n`!music nowplaying`\n`!music loop off|track|queue` / `!music volume 0-100`\n\n" +
       "<:vm_announce:1581298965343899698> [Support Server](https://discord.gg/GXZwVcZQ3c)"
     )
-    .setFooter({ text: "Zoya Bot • Only /help is a slash command" })
+    .setFooter({ text: "Zoya Bot • Slash and prefix commands" })
     .setTimestamp();
 
   await interaction.reply({ embeds: [helpEmbed], ephemeral: true });
