@@ -1757,9 +1757,11 @@ async function setZoyaAutoMod(guild, enabled) {
     return "Zoya AutoMod is OFF. Its managed rules were removed.";
   }
   const definitions = [
-    { name: "Zoya AutoMod • Spam", triggerType: 3, actions: [{ type: 1, metadata: { customMessage: "Please avoid spam." } }] },
-    { name: "Zoya AutoMod • Mention Spam", triggerType: 5, triggerMetadata: { mentionTotalLimit: 5, mentionRaidProtectionEnabled: true }, actions: [{ type: 1, metadata: { customMessage: "Too many mentions in one message." } }] },
-    { name: "Zoya AutoMod • Scam Keywords", triggerType: 1, triggerMetadata: { keywordFilter: ["free nitro", "discord gift", "steam gift card"] }, actions: [{ type: 1, metadata: { customMessage: "This message matched a scam-related keyword filter." } }] }
+    { name: "Zoya AutoMod • Anti Spam", triggerType: 3, actions: [{ type: 1, metadata: { customMessage: "Please avoid spam." } }] },
+    { name: "Zoya AutoMod • Anti Mention Spam", triggerType: 5, triggerMetadata: { mentionTotalLimit: 5, mentionRaidProtectionEnabled: true }, actions: [{ type: 1, metadata: { customMessage: "Too many mentions in one message." } }] },
+    { name: "Zoya AutoMod • Anti Links", triggerType: 1, triggerMetadata: { regexPatterns: ["(?i)https?://\\\\S+", "(?i)www\\\\.\\\\S+"] }, actions: [{ type: 1, metadata: { customMessage: "Links are not allowed in this server." } }] },
+    { name: "Zoya AutoMod • Anti Bad Words", triggerType: 1, triggerMetadata: { keywordFilter: ["fuck", "fucking", "shit", "bullshit", "bitch", "bastard", "asshole", "motherfucker", "madarchod", "behenchod", "bhenchod", "chutiya", "gaand", "randi", "harami"] }, actions: [{ type: 1, metadata: { customMessage: "Please keep the chat respectful. Bad language is not allowed." } }] },
+    { name: "Zoya AutoMod • Anti Scam", triggerType: 1, triggerMetadata: { keywordFilter: ["free nitro", "discord gift", "steam gift card"] }, actions: [{ type: 1, metadata: { customMessage: "This message matched a scam-related keyword filter." } }] }
   ];
   for (const definition of definitions) {
     const existing = owned.find(rule => rule.name === definition.name);
@@ -1767,7 +1769,7 @@ async function setZoyaAutoMod(guild, enabled) {
     if (existing) await existing.edit(payload);
     else await guild.autoModerationRules.create(payload, "Zoya AutoMod setup");
   }
-  return "Zoya AutoMod is ON. Discord native spam, mention-spam, and scam-keyword rules are enabled.";
+  return "Zoya AutoMod is ON. Anti-spam, anti-mention-spam, anti-link, anti-bad-words, and anti-scam rules are enabled.";
 }
 
 client.once("ready", async () => {
