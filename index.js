@@ -1307,7 +1307,8 @@ client.on("messageCreate", async message => {
         if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
         await player.connect();
         const isSpotifySearch = query.toLowerCase().startsWith("spotify ");
-        const isDirectUrl = /^https?:\/\//i.test(query);\n        const searchQuery = isSpotifySearch ? "spsearch:" + query.slice(8).trim() : (isDirectUrl ? query : "scsearch:" + query);
+        const isDirectUrl = /^https?:\/\//i.test(query);
+        const searchQuery = isSpotifySearch ? "spsearch:" + query.slice(8).trim() : (isDirectUrl ? query : "scsearch:" + query);
         const result = await player.search({ query: searchQuery }, message.author);
         if (!result?.tracks?.length) return message.reply({ embeds: [embed("No results", "No playable tracks found. If this is a Spotify link, LavaSrc must be enabled on the Lavalink server.")] });
         const track = result.tracks[0];
