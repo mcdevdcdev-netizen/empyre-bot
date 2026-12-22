@@ -69,7 +69,7 @@ client.lavalink = new LavalinkManager({
   client: { id: process.env.CLIENT_ID || process.env.DISCORD_CLIENT_ID || "0", username: "ZOYA BOT" },
   autoSkip: true,
   playerOptions: {
-    defaultSearchPlatform: "ytsearch",
+    defaultSearchPlatform: "spsearch",
     onDisconnect: { autoReconnect: true, destroyPlayer: false },
     onEmptyQueue: { destroyAfterMs: 60000, destroyPlayer: true }
   },
@@ -1306,23 +1306,22 @@ client.on("messageCreate", async message => {
         });
         if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
         await player.connect();
-        const isSpotifySearch = query.toLowerCase().startsWith("spotify ");
-        const isDirectUrl = query.startsWith("http://") || query.startsWith("https://");
+        const isDirectUrl = /^https?:\\/\\//i.test(query);
+        const isSpotifyUrl = /open\\.spotify\\.com\\/(track|album|playlist)/i.test(query);
+        const searchText = query.replace(/^spotify\\s+/i, "").trim();
         let result;
         if (isDirectUrl) {
+          // Spotify URLs are resolved by LavaSrc; other URLs go to Lavalink unchanged.
           result = await player.search({ query }, message.author);
-        } else if (isSpotifySearch) {
-          result = await player.search({ query: "spsearch:" + query.slice(8).trim() }, message.author);
         } else {
-          // Prefer YouTube; SoundCloud is only a fallback because many nodes
-          // are deployed without the SoundCloud source plugin.
-          result = await player.search({ query: "ytsearch:" + query }, message.author);
-          if (!result?.tracks?.length) {
-            console.warn("[MUSIC] YouTube returned no tracks; trying SoundCloud.");
-            result = await player.search({ query: "scsearch:" + query }, message.author);
+          // Spotify-first search. YouTube is a fallback for nodes without LavaSrc.
+          result = await player.search({ query: "spsearch:" + searchText }, message.author);
+          if (!result?.tracks?.length && !isSpotifyUrl) {
+            console.warn("[MUSIC] Spotify search unavailable; trying YouTube fallback.");
+            result = await player.search({ query: "ytsearch:" + searchText }, message.author);
           }
         }
-        if (!result?.tracks?.length) return message.reply({ embeds: [embed("No results", "No playable tracks found. The Lavalink node must have a working YouTube source enabled.")] });
+        if (!result?.tracks?.length) return message.reply({ embeds: [embed("Spotify unavailable", "No tracks found. Enable the LavaSrc plugin and Spotify source on the Lavalink server, then restart the node.")] });
         const track = result.tracks[0];
         const wasIdle = !player.playing && !player.paused && !player.queue.current;
         await player.queue.add(track);
