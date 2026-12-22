@@ -2263,7 +2263,7 @@ client.on("interactionCreate", async interaction => {
       cfg.description = interaction.options.getString("text", true);
     } else if (sub === "image") {
       const url = interaction.options.getString("url") || "";
-      if (url && !/^https?:\\/\\//i.test(url)) return interaction.reply({content:"Use a direct image URL beginning with https:// or http://.",ephemeral:true});
+      if (url && !(url.toLowerCase().startsWith("https://") || url.toLowerCase().startsWith("http://"))) return interaction.reply({content:"Use a direct image URL beginning with https:// or http://.",ephemeral:true});
       cfg.image = url;
     } else if (sub === "color") {
       const hex = interaction.options.getString("hex", true).replace(/^#/, "");
