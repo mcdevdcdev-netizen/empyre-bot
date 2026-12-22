@@ -900,7 +900,25 @@ client.on("messageCreate", async message => {
       });
     }, 5000);
   }
-  if (command === "!guideline" || command === "!rules") {
+  if (command === "!guideline") {
+    const guideline = zoyaEmbed(new EmbedBuilder())
+      .setColor(0x7C4DFF)
+      .setTitle("<:bookandquil:1582827105513771142> Zoya Bot • Bot Guidelines")
+      .setDescription(
+        "**Guidelines for using Zoya Bot:**\\n\\n" +
+        "<:ms_tick:1581299667256484012> **1. Use commands correctly** — Follow the command format shown in `!help`.\\n" +
+        "<:blocky_danger:1582827150749466904> **2. Don't abuse commands** — Avoid command spam or repeatedly triggering features.\\n" +
+        "<:discord:1581994416183181372> **3. Respect bot limits** — Follow cooldowns and usage restrictions.\\n" +
+        "<a:config:1581298831260254241> **4. Respect permissions** — Use admin and moderation commands only when authorized.\\n" +
+        "<:1stplace:1581299164925665381> **5. Keep requests appropriate** — Do not use the bot for harmful or abusive activity.\\n" +
+        "<:question:1582792900620845127> **6. Need help?** — Check `!help` or contact server staff."
+      )
+      .setFooter({ text: "Zoya Bot • Bot usage guidelines" })
+      .setTimestamp();
+    return message.reply({ embeds: [guideline] });
+  }
+
+  if (command === "!rules") {
     const guideline = zoyaEmbed(new EmbedBuilder())
       .setColor(0x7C4DFF)
       .setTitle("<:bookandquil:1582827105513771142> Zoya Bot • Guidelines")
@@ -1825,6 +1843,7 @@ client.once("ready", async () => {
     const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
 const commands = [
       new SlashCommandBuilder().setName("rules").setDescription("Show server rules and guidelines"),
+      new SlashCommandBuilder().setName("guideline").setDescription("Show Zoya Bot usage guidelines"),
       new SlashCommandBuilder().setName("automod").setDescription("Configure Discord AutoMod").addStringOption(o => o.setName("action").setDescription("on, off, or status").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})),
       new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
       new SlashCommandBuilder().setName("premium").setDescription("View Zoya Premium and support server").addSubcommand(sc => sc.setName("bot").setDescription("Show the Zoya support server link")).addSubcommand(sc => sc.setName("access").setDescription("Grant premium access to a server (bot owner only)").addStringOption(o => o.setName("server_id").setDescription("Discord server ID").setRequired(true))),
@@ -1927,6 +1946,24 @@ client.on("interactionCreate", async interaction => {
 
   if (!interaction.isChatInputCommand()) return;
   const guild = interaction.guild, member = interaction.member, command = interaction.commandName;
+  if (command === "guideline") {
+    const guidelineEmbed = zoyaEmbed(new EmbedBuilder())
+      .setColor(0x7C4DFF)
+      .setTitle("<:bookandquil:1582827105513771142> Zoya Bot • Bot Guidelines")
+      .setDescription(
+        "**Guidelines for using Zoya Bot:**\\n\\n" +
+        "<:ms_tick:1581299667256484012> **1. Use commands correctly** — Follow the command format shown in `!help`.\\n" +
+        "<:blocky_danger:1582827150749466904> **2. Don't abuse commands** — Avoid command spam or repeatedly triggering features.\\n" +
+        "<:discord:1581994416183181372> **3. Respect bot limits** — Follow cooldowns and usage restrictions.\\n" +
+        "<a:config:1581298831260254241> **4. Respect permissions** — Use admin and moderation commands only when authorized.\\n" +
+        "<:1stplace:1581299164925665381> **5. Keep requests appropriate** — Do not use the bot for harmful or abusive activity.\\n" +
+        "<:question:1582792900620845127> **6. Need help?** — Check `!help` or contact server staff."
+      )
+      .setFooter({ text: "Zoya Bot • Bot usage guidelines" })
+      .setTimestamp();
+    return interaction.reply({ embeds: [guidelineEmbed] });
+  }
+
   if (command === "rules") {
     const rulesEmbed = zoyaEmbed(new EmbedBuilder())
       .setColor(0x7C4DFF)
