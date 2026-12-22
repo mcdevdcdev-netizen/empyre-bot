@@ -291,9 +291,9 @@ async function sendTicketCategoryPicker(channel) {
     .setMinValues(1).setMaxValues(1)
     .addOptions(
       { label: "Purchase Premium", value: "premium", description: "Plans, payment and premium activation", emoji: { id: "1581300245575372811", name: "amethyst" } },
-      { label: "Staff Application", value: "staff", description: "Apply to join the staff team", emoji: { id: "1581299129219285133", name: "sm_thumbsup" } },
+      { label: "Staff Application", value: "staff", description: "Apply to join the staff team", emoji: { id: "1581300245575372811", name: "amethyst" } },
       { label: "Bot Support", value: "bot", description: "Commands, setup and technical issues", emoji: { id: "1581298831260254241", name: "config", animated: true } },
-      { label: "General Question", value: "general", description: "Other questions and help", emoji: { id: "1581299095882961006", name: "sm_thumbsdown" } },
+      { label: "General Question", value: "general", description: "Other questions and help", emoji: { id: "1581997772964499490", name: "red_x" } },
       { label: "Other", value: "other", description: "Something not listed above", emoji: { id: "1581299164925665381", name: "1stplace" } }
     );
   await channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya AI Ticket Agent", "Please choose what you need help with. I will guide you step by step.")], components: [new ActionRowBuilder().addComponents(menu)] });
@@ -1407,7 +1407,7 @@ client.on("messageCreate", async message => {
       {
         name: "Getting started",
         description: "Help, navigation and bot information",
-        emoji: "<:sm_thumbsup:1581299129219285133>",
+        emoji: "<:amethyst:1581300245575372811>",
         commands: [
           ["!help", "Open this interactive command guide."],
           ["!ping", "Check bot connection and WebSocket latency."]
@@ -2165,9 +2165,9 @@ client.on("interactionCreate", async interaction => {
     await channel.setTopic(parts.slice(0, 4).join(":") + ":" + category).catch(error => console.error("[TICKET AGENT] Could not save category:", error));
     const greetings = {
       premium: "<:amethyst:1581300245575372811> **Premium purchase**\nI can explain the purchase process. Please tell me which server you want to upgrade and what you need to know.",
-      staff: "<:sm_thumbsup:1581299129219285133> **Staff application**\nI can guide you through the application. Tell me about your availability and previous moderation experience.",
+      staff: "<:amethyst:1581300245575372811> **Staff application**\nI can guide you through the application. Tell me about your availability and previous moderation experience.",
       bot: "<a:config:1581298831260254241> **Bot support**\nTell me which command or feature is not working and copy the exact error if one appears.",
-      general: "<:sm_thumbsdown:1581299095882961006> **General support**\nPlease describe your question. I will ask follow-up questions if needed.",
+      general: "<:red_x:1581997772964499490> **General support**\nPlease describe your question. I will ask follow-up questions if needed.",
       other: "<:1stplace:1581299164925665381> **Other request**\nTell me what you need help with and I will guide you."
     };
     await interaction.reply({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya AI Ticket Agent • " + category.toUpperCase(), greetings[category])] });
