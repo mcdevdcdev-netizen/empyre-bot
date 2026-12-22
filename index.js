@@ -483,7 +483,7 @@ function startStatusRefreshLoop() {
   // Backup recovery: if Discord does not deliver a delete event, detect the missing message shortly after.
   statusRefreshTimer = setInterval(() => {
     refreshAllStatuses().catch(error => console.error("[STATUS] Refresh/recovery loop failed:", error));
-  }, 15 * 1000);
+  }, 5 * 1000);
 }
 
 client.once("ready", async () => {
