@@ -900,6 +900,26 @@ client.on("messageCreate", async message => {
       });
     }, 5000);
   }
+  if (command === "!guideline") {
+    const guideline = zoyaEmbed(new EmbedBuilder())
+      .setColor(0x7C4DFF)
+      .setTitle("📜 Zoya Bot • Guidelines")
+      .setDescription(
+        "**Please follow these guidelines while using Zoya Bot:**\n\n" +
+        " <:green_check:1581300414131867779> **1. Respect everyone** — No harassment, hate speech, threats, or abusive behaviour.\n" +
+        " <:green_check:1581300414131867779> **2. No spam** — Avoid message flooding, repeated text, and excessive mentions.\n" +
+        " <:green_check:1581300414131867779> **3. No malicious links** — Do not share scams, phishing links, malware, or suspicious invites.\n" +
+        " <:green_check:1581300414131867779> **4. Use commands properly** — Follow command syntax and do not abuse bot features.\n" +
+        " <:green_check:1581300414131867779> **5. Respect permissions** — Do not attempt to bypass staff or server permissions.\n" +
+        " <:green_check:1581300414131867779> **6. Keep it safe** — Do not use the bot to share illegal, harmful, or explicit content.\n\n" +
+        "**Moderation:** Violations may lead to warnings, timeouts, or other staff action.\n" +
+        "**Need help?** Contact your server staff."
+      )
+      .setFooter({ text: "Zoya Bot • Use the bot responsibly" })
+      .setTimestamp();
+    return message.reply({ embeds: [guideline] });
+  }
+
   if (command === "!automod") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply({ content: "You need **Manage Server** permission to manage AutoMod." });
     const action = (args[1] || "status").toLowerCase();
