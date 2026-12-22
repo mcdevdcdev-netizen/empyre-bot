@@ -160,8 +160,8 @@ const WELCOME_DATA_DIR = process.env.WELCOME_DATA_DIR || "/data";
 try { fs.mkdirSync(WELCOME_DATA_DIR, { recursive: true }); } catch (_) {}
 const WELCOME_SETTINGS_FILE = path.join(WELCOME_DATA_DIR, "welcome-settings.json");
 const DEFAULT_WELCOME_IMAGE = "https://cdn.discordapp.com/attachments/1581320733483868190/1584947436936237148/IMG-20261218-WA0001.jpg?ex=6b2be0d3&is=6b2a8f53&hm=f3bb82b887d380a306af5c50a72c9250886c359d85ae6feaee221bb572645b64&";
-const DEFAULT_WELCOME_TITLE = "🏆 WELCOME TO THE {server}";
-const DEFAULT_WELCOME_DESCRIPTION = "Congratulations {user}! 🎊\n\nYou've officially become part of our family.\n\n💠 Respect everyone.\n💠 Follow the guidelines.\n💠 Be active and enjoy!\n\n**Stay awesome. Stay legendary.**";
+const DEFAULT_WELCOME_TITLE = "<:1stplace:1581299164925665381> WELCOME TO THE {server}";
+const DEFAULT_WELCOME_DESCRIPTION = "Congratulations {user}! <a:boost:1581997922742960288>\n\nYou've officially become part of our family.\n\n<:crystal:1581299669210767541> Respect everyone.\n<:crystal:1581299669210767541> Follow the guidelines.\n<:crystal:1581299669210767541> Be active and enjoy!\n\n**Stay awesome. Stay legendary.**";
 let welcomeSettings = {};
 try { welcomeSettings = JSON.parse(fs.readFileSync(WELCOME_SETTINGS_FILE, "utf8")); } catch (_) {}
 function saveWelcomeSettings() {
@@ -220,7 +220,7 @@ async function sendInviteTrackingMessage(guild, member, attribution, isTest = fa
     server: guild.name,
     count: String(guild.memberCount)
   };
-  const title = inviteTemplate(cfg.title || "📨 Member Invite Tracked", values).slice(0, 256);
+  const title = inviteTemplate(cfg.title || "<:vm_announce:1581298965343899698> Member Invite Tracked", values).slice(0, 256);
   const description = inviteTemplate(cfg.message || "**{user}** joined **{server}**!\n\n**Invited by:** {inviter}\n**Invite code:** {code}\n**Invite uses:** {uses}\n**Member count:** {count}", values).slice(0, 4000);
   const e = new EmbedBuilder().setColor(0x7C4DFF).setTitle(title).setDescription(description)
     .setFooter({ text: isTest ? "Zoya Bot • Invite Tracking Test" : "Zoya Bot • Invite Tracking" }).setTimestamp();
@@ -318,7 +318,7 @@ async function runTicketAgent(message, category) {
   await message.channel.sendTyping();
   const result = await ai.models.generateContent({ model: "gemini-3.5-flash-lite", contents: prompt });
   const answer = String(result.text || "I couldn't prepare a reply. A staff member can help you here.").trim();
-  for (let i = 0; i < answer.length; i += 1850) await message.channel.send({ embeds: [ticketEmbed("🤖 Zoya AI Ticket Agent", answer.slice(i, i + 1850))] });
+  for (let i = 0; i < answer.length; i += 1850) await message.channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya AI Ticket Agent", answer.slice(i, i + 1850))] });
 }
 
 const DEFAULT_MUSIC_VOLUME = 60;
@@ -1586,7 +1586,7 @@ client.on("messageCreate", async message => {
     const sub = (args[1] || "").toLowerCase();
     if (sub === "on") {
       const config = statusSettings[message.guild.id];
-      if (!config?.channelId) return message.reply({ embeds: [embed("⚙️ Status setup required", "First set a channel with `!status #channel`.")] });
+      if (!config?.channelId) return message.reply({ embeds: [embed("<a:config:1581298831260254241>️ Status setup required", "First set a channel with `!status #channel`.")] });
       statusSettings[message.guild.id] = { ...config, enabled: true };
       try { saveStatusSettings(); } catch (error) {
         statusSettings[message.guild.id] = { ...config, enabled: false };
@@ -1611,7 +1611,7 @@ client.on("messageCreate", async message => {
       }
       return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Status channel saved", "Status channel: " + target + "\nNow run `!status on` to post and refresh the live status embed.")] });
     }
-    return message.reply({ embeds: [embed("⚙️ Bot Status Setup", "Use `!status #channel`, `!status on`, or `!status off`.")] });
+    return message.reply({ embeds: [embed("<a:config:1581298831260254241>️ Bot Status Setup", "Use `!status #channel`, `!status on`, or `!status off`.")] });
   }
 
   if (command === "!ping") {
@@ -1689,7 +1689,7 @@ client.on("messageCreate", async message => {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply("Manage Server permission required.");
     if ((args[1] || "").toLowerCase() !== "tracking") return message.reply("Use !invite tracking channel #channel, on/off, title <text>, message <text>, test, or status.");
     const sub = (args[2] || "").toLowerCase(), id = message.guild.id;
-    const cfg = inviteTrackingSettings[id] || { enabled: false, channelId: null, title: "📨 Member Invite Tracked", message: "**{user}** joined **{server}**!\n\n**Invited by:** {inviter}\n**Invite code:** {code}\n**Invite uses:** {uses}\n**Member count:** {count}" };
+    const cfg = inviteTrackingSettings[id] || { enabled: false, channelId: null, title: "<:vm_announce:1581298965343899698> Member Invite Tracked", message: "**{user}** joined **{server}**!\n\n**Invited by:** {inviter}\n**Invite code:** {code}\n**Invite uses:** {uses}\n**Member count:** {count}" };
     if (sub === "channel") {
       const ch = message.mentions.channels.first();
       if (!ch || !ch.isTextBased() || !ch.isSendable()) return message.reply("Usage: !invite tracking channel #channel");
@@ -1923,7 +1923,7 @@ client.on("messageCreate", async message => {
         const queuedCount = Array.isArray(player.queue.tracks) ? player.queue.tracks.length : 0;
         // The actual Now Playing notice is sent only by Lavalink's trackStart event.
         // A successful search/queue operation does not prove that audio has started.
-        return message.reply({ embeds: [embed(wasIdle ? "Track requested" : "✅ Added to Queue", "**" + selectedTrack.info.title + "**" + (wasIdle ? "\\nWaiting for the audio source to start..." : "\\nPosition: **" + (queuedCount + 1) + "**"))] });
+        return message.reply({ embeds: [embed(wasIdle ? "Track requested" : "<:green_check:1581300414131867779> Added to Queue", "**" + selectedTrack.info.title + "**" + (wasIdle ? "\\nWaiting for the audio source to start..." : "\\nPosition: **" + (queuedCount + 1) + "**"))] });
       } catch (error) {
         console.error("[LAVALINK MUSIC]", error);
         return message.reply({ embeds: [embed("Music error", error.message || "Could not load this track. Check Lavalink and voice permissions.")] });
@@ -1970,12 +1970,12 @@ client.on("messageCreate", async message => {
 
   if (command === "!purge") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageMessages)) {
-      return message.reply({ embeds: [embed("❌ Permission denied", "You need **Manage Messages** permission to purge messages.")] });
+      return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "You need **Manage Messages** permission to purge messages.")] });
     }
 
     const amount = Number(args[1]);
     if (!Number.isInteger(amount) || amount < 1 || amount > 500) {
-      return message.reply({ embeds: [embed("⚙️ Purge usage", "Use **!purge 1** to **!purge 500**.")] });
+      return message.reply({ embeds: [embed("<a:config:1581298831260254241>️ Purge usage", "Use **!purge 1** to **!purge 500**.")] });
     }
 
     await message.delete().catch(() => {});
@@ -1994,7 +1994,7 @@ client.on("messageCreate", async message => {
     sendLog(message.guild, "<:caze_wrench:1581597032752087101> Moderation • Messages purged",
       "**Moderator:** " + message.author.tag + " (" + message.author.id + ")\\n" +
       "**Channel:** " + message.channel + "\\n**Messages deleted:** " + removed);
-    const notice = await message.channel.send({ embeds: [embed("✅ Purge completed", "Deleted **" + removed + "** messages.")] });
+    const notice = await message.channel.send({ embeds: [embed("<:green_check:1581300414131867779> Purge completed", "Deleted **" + removed + "** messages.")] });
     setTimeout(() => notice.delete().catch(() => {}), 5000);
     return;
   }
@@ -2014,7 +2014,7 @@ client.on("messageCreate", async message => {
     try { await runTicketAgent(message, category); }
     catch (error) {
       console.error("[TICKET AGENT] Gemini error:", error);
-      await message.channel.send({ embeds: [ticketEmbed("🤖 Zoya AI Ticket Agent", "I'm temporarily unable to answer. Please leave your details here and a staff member can continue helping you.")] }).catch(() => {});
+      await message.channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya AI Ticket Agent", "I'm temporarily unable to answer. Please leave your details here and a staff member can continue helping you.")] }).catch(() => {});
     }
     return;
   }
@@ -2139,10 +2139,10 @@ client.on("interactionCreate", async interaction => {
     const originalReply = interaction.reply.bind(interaction);
     const originalEditReply = interaction.editReply.bind(interaction);
     const asZoyaEmbed = payload => {
-      if (typeof payload === "string") return { embeds: [embed("⚙️ Zoya Bot", payload)] };
+      if (typeof payload === "string") return { embeds: [embed("<a:config:1581298831260254241>️ Zoya Bot", payload)] };
       if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
         const { content, ...rest } = payload;
-        return { ...rest, embeds: [embed("⚙️ Zoya Bot", content)] };
+        return { ...rest, embeds: [embed("<a:config:1581298831260254241>️ Zoya Bot", content)] };
       }
       return payload;
     };
@@ -2218,11 +2218,11 @@ client.on("interactionCreate", async interaction => {
     if (interaction.customId === "empyre_ticket_claim") {
       if (!isSupport) return interaction.reply({ embeds: [ticketEmbed("Permission denied", "Only support staff can claim tickets.")], ephemeral: true });
       ticketClaims.set(channel.id, interaction.user.id);
-      return interaction.reply({ embeds: [ticketEmbed("🏆 Ticket claimed", "Claimed by " + interaction.user + ".")] });
+      return interaction.reply({ embeds: [ticketEmbed("<:1stplace:1581299164925665381> Ticket claimed", "Claimed by " + interaction.user + ".")] });
     }
     const ownerId = channel.topic.split(":")[1];
     if (!isSupport && interaction.user.id !== ownerId) return interaction.reply({ embeds: [ticketEmbed("Permission denied", "Only the ticket owner or support staff can close it.")], ephemeral: true });
-    await interaction.reply({ embeds: [ticketEmbed("🔒 Ticket closed", "Closed by " + interaction.user + ". This ticket will be deleted in 5 seconds.")] });
+    await interaction.reply({ embeds: [ticketEmbed("<:statusdown:1581998344547336264> Ticket closed", "Closed by " + interaction.user + ". This ticket will be deleted in 5 seconds.")] });
     intentionalChannelDeletes.add(channel.id);
     setTimeout(() => channel.delete("Ticket closed and deleted").catch(error => { intentionalChannelDeletes.delete(channel.id); console.error("Ticket button close delete failed:", error); }), 5000);
     return;
@@ -2445,7 +2445,7 @@ client.on("interactionCreate", async interaction => {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "Manage Server permission required.", ephemeral: true });
     const group = interaction.options.getSubcommandGroup(), sub = interaction.options.getSubcommand();
     if (group !== "tracking") return interaction.reply({ content: "Use /invite tracking.", ephemeral: true });
-    const cfg = inviteTrackingSettings[guild.id] || { enabled: false, channelId: null, title: "📨 Member Invite Tracked", message: "**{user}** joined **{server}**!\n\n**Invited by:** {inviter}\n**Invite code:** {code}\n**Invite uses:** {uses}\n**Member count:** {count}" };
+    const cfg = inviteTrackingSettings[guild.id] || { enabled: false, channelId: null, title: "<:vm_announce:1581298965343899698> Member Invite Tracked", message: "**{user}** joined **{server}**!\n\n**Invited by:** {inviter}\n**Invite code:** {code}\n**Invite uses:** {uses}\n**Member count:** {count}" };
     if (sub === "channel") {
       const ch = interaction.options.getChannel("channel", true);
       if (!ch.isTextBased() || !ch.isSendable()) return interaction.reply({ content: "Choose a sendable text channel.", ephemeral: true });
@@ -2566,7 +2566,7 @@ client.on("interactionCreate", async interaction => {
       "`!logs #channel` — Set log channel\n`!logs on` / `!logs off` — Toggle logs\n<a:config:1581298831260254241> **TICKETS**\n`!ticket setup @SupportRole` — Configure tickets\n`!ticket panel` — Post ticket panel\n`!ticket claim` / `!ticket close` / `!ticket reopen` — Manage ticket\n`!ticket add @member` / `!ticket remove @member` — Manage access\n`!ticket delete` — Delete ticket\n\n" +
       "<:green_check:1581300414131867779> **MODERATION**\n" +
       "`!purge 1-500` — Delete messages\n\n" +
-      "🏆 **TEAM SYSTEM**\n" +
+      "<:1stplace:1581299164925665381> **TEAM SYSTEM**\n" +
       "`!team create [NAME]` / `!team invite @user` / `!team accept [NAME]`\n" +
       "`!team info [NAME]` / `!team members` / `!team leave`\n" +
       "`!team leaderboard` / `!team points` / `!team daily` / `!team weekly`\n" +
