@@ -181,6 +181,79 @@ function getWelcomeEmbed(member) {
   if (cfg.image) e.setImage(cfg.image);
   return e;
 }
+
+const INVITE_TRACKING_DIR = process.env.INVITE_TRACKING_DIR || "/data";
+const INVITE_TRACKING_FILE = path.join(INVITE_TRACKING_DIR, "invite-tracking-settings.json");
+let inviteTrackingSettings = {};
+const inviteSnapshots = new Map();
+try { fs.mkdirSync(INVITE_TRACKING_DIR, { recursive: true }); } catch (_) {}
+try { inviteTrackingSettings = JSON.parse(fs.readFileSync(INVITE_TRACKING_FILE, "utf8")); } catch (_) {}
+function saveInviteTrackingSettings() {
+  fs.mkdirSync(INVITE_TRACKING_DIR, { recursive: true });
+  fs.writeFileSync(INVITE_TRACKING_FILE, JSON.stringify(inviteTrackingSettings, null, 2));
+}
+function inviteTemplate(text, values) {
+  return String(text || "").replace(/\{(user|username|inviter|invitername|code|uses|server|count)\}/gi, (match, key) =>
+    String(values[key.toLowerCase()] ?? match));
+}
+async function refreshInviteSnapshot(guild) {
+  try {
+    const invites = await guild.invites.fetch();
+    inviteSnapshots.set(guild.id, new Map(invites.map(inv => [inv.code, {
+      uses: Number(inv.uses || 0), inviterId: inv.inviter?.id || null, inviterName: inv.inviter?.tag || inv.inviter?.username || null
+    }])));
+  } catch (error) { console.warn("[INVITE TRACKING] Snapshot failed for " + guild.id + ": " + (error?.message || error)); }
+}
+async function sendInviteTrackingMessage(guild, member, attribution, isTest = false) {
+  const cfg = inviteTrackingSettings[guild.id];
+  if (!cfg?.enabled || !cfg.channelId) return;
+  const channel = await guild.channels.fetch(cfg.channelId).catch(() => null);
+  if (!channel?.isTextBased() || !channel.isSendable()) throw new Error("Saved invite channel is unavailable.");
+  const inviter = attribution?.inviterId ? await guild.members.fetch(attribution.inviterId).catch(() => null) : null;
+  const values = {
+    user: member ? member.toString() : "Sample Member",
+    username: member?.user?.username || "SampleMember",
+    inviter: inviter ? inviter.toString() : (attribution?.inviterName || "Unknown / Vanity URL"),
+    invitername: inviter?.user?.tag || attribution?.inviterName || "Unknown / Vanity URL",
+    code: attribution?.code || "TESTCODE",
+    uses: String(attribution?.uses ?? 1),
+    server: guild.name,
+    count: String(guild.memberCount)
+  };
+  const title = inviteTemplate(cfg.title || "📨 Member Invite Tracked", values).slice(0, 256);
+  const description = inviteTemplate(cfg.message || "**{user}** joined **{server}**!\n\n**Invited by:** {inviter}\n**Invite code:** {code}\n**Invite uses:** {uses}\n**Member count:** {count}", values).slice(0, 4000);
+  const e = new EmbedBuilder().setColor(0x7C4DFF).setTitle(title).setDescription(description)
+    .setFooter({ text: isTest ? "Zoya Bot • Invite Tracking Test" : "Zoya Bot • Invite Tracking" }).setTimestamp();
+  if (member?.user) e.setThumbnail(member.user.displayAvatarURL({ extension: "png", size: 256 }));
+  await channel.send({ embeds: [e] });
+}
+client.once("ready", async () => {
+  for (const guild of client.guilds.cache.values()) await refreshInviteSnapshot(guild);
+});
+client.on("inviteCreate", invite => refreshInviteSnapshot(invite.guild));
+client.on("inviteDelete", invite => refreshInviteSnapshot(invite.guild));
+client.on("guildMemberAdd", async member => {
+  if (member.user.bot) return;
+  const guild = member.guild;
+  const previous = inviteSnapshots.get(guild.id) || new Map();
+  let used = null;
+  try {
+    const fresh = await guild.invites.fetch();
+    for (const invite of fresh.values()) {
+      const old = previous.get(invite.code);
+      if (Number(invite.uses || 0) > Number(old?.uses || 0)) {
+        used = { code: invite.code, uses: Number(invite.uses || 0), inviterId: invite.inviter?.id || old?.inviterId || null, inviterName: invite.inviter?.tag || old?.inviterName || null };
+        break;
+      }
+    }
+    inviteSnapshots.set(guild.id, new Map(fresh.map(inv => [inv.code, {
+      uses: Number(inv.uses || 0), inviterId: inv.inviter?.id || null, inviterName: inv.inviter?.tag || inv.inviter?.username || null
+    }])));
+  } catch (error) { console.warn("[INVITE TRACKING] Join attribution failed for " + guild.id + ": " + (error?.message || error)); }
+  try { await sendInviteTrackingMessage(guild, member, used); }
+  catch (error) { console.error("[INVITE TRACKING] Send failed:", error?.message || error); }
+});
+
 const LOG_SETTINGS_FILE = path.join(__dirname, "logs-settings.json");
 let logSettings = {};
 try { logSettings = JSON.parse(fs.readFileSync(LOG_SETTINGS_FILE, "utf8")); } catch (_) { logSettings = {}; }
@@ -1572,6 +1645,42 @@ client.on("messageCreate", async message => {
     return message.reply("Use `!ai on` or `!ai off`.");
   }
 
+
+  if (command === "!invite") {
+    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply("Manage Server permission required.");
+    if ((args[1] || "").toLowerCase() !== "tracking") return message.reply("Use !invite tracking channel #channel, on/off, title <text>, message <text>, test, or status.");
+    const sub = (args[2] || "").toLowerCase(), id = message.guild.id;
+    const cfg = inviteTrackingSettings[id] || { enabled: false, channelId: null, title: "📨 Member Invite Tracked", message: "**{user}** joined **{server}**!\n\n**Invited by:** {inviter}\n**Invite code:** {code}\n**Invite uses:** {uses}\n**Member count:** {count}" };
+    if (sub === "channel") {
+      const ch = message.mentions.channels.first();
+      if (!ch || !ch.isTextBased() || !ch.isSendable()) return message.reply("Usage: !invite tracking channel #channel");
+      cfg.channelId = ch.id; inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
+      return message.reply("Invite tracking channel saved: " + ch + ".");
+    }
+    if (sub === "on" || sub === "off") {
+      if (sub === "on" && !cfg.channelId) return message.reply("Set a channel first with !invite tracking channel #channel.");
+      cfg.enabled = sub === "on"; inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
+      return message.reply("Invite tracking is now " + sub.toUpperCase() + ".");
+    }
+    if (sub === "title" || sub === "message") {
+      const value = message.content.trim().split(/\s+/).slice(3).join(" ");
+      if (!value) return message.reply("Add custom text after !invite tracking " + sub + ".");
+      cfg[sub] = value.slice(0, sub === "title" ? 256 : 4000);
+      inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
+      return message.reply("Invite tracking " + sub + " template saved.");
+    }
+    if (sub === "test") {
+      if (!cfg.channelId) return message.reply("Set a channel first with !invite tracking channel #channel.");
+      cfg.enabled = true; inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
+      try {
+        await sendInviteTrackingMessage(message.guild, message.member, { code: "TESTCODE", uses: 1, inviterId: message.author.id, inviterName: message.author.tag }, true);
+        return message.reply("Invite tracking test message sent to <#" + cfg.channelId + ">.");
+      } catch (error) { return message.reply("Test failed: " + (error?.message || "Check bot permissions.")); }
+    }
+    if (sub === "status") return message.reply("Invite tracking: " + (cfg.enabled ? "ON" : "OFF") + "\nChannel: " + (cfg.channelId ? "<#" + cfg.channelId + ">" : "Not set") + ".");
+    return message.reply("Invite Tracking Setup\n!invite tracking channel #channel\n!invite tracking on/off\n!invite tracking title <text>\n!invite tracking message <text>\n!invite tracking test\n!invite tracking status\nPlaceholders: {user}, {username}, {inviter}, {invitername}, {code}, {uses}, {server}, {count}.");
+  }
+
   if (command === "!welcome") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply("You need Manage Server permission.");
     const id = message.guild.id;
@@ -1933,6 +2042,16 @@ const commands = [
       new SlashCommandBuilder().setName("antinuke-whitelist").setDescription("Manage Anti-Nuke trusted users (Server Owner only)").addStringOption(o => o.setName("action").setDescription("Whitelist action").setRequired(true).addChoices({name:"add",value:"add"},{name:"remove",value:"remove"},{name:"list",value:"list"})).addUserOption(o => o.setName("user").setDescription("Trusted user").setRequired(false)),
       new SlashCommandBuilder().setName("afkvc").setDescription("Keep the bot in your current voice channel").addStringOption(o => o.setName("action").setDescription("Select action").setRequired(true).addChoices({name:"set",value:"set"},{name:"status",value:"status"},{name:"off",value:"off"})),
       new SlashCommandBuilder().setName("ai").setDescription("Enable or disable AI chat").addStringOption(o => o.setName("action").setDescription("Turn AI on or off").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"})),
+
+      new SlashCommandBuilder().setName("invite").setDescription("Configure invite tracking")
+        .addSubcommandGroup(g => g.setName("tracking").setDescription("Invite tracking settings")
+          .addSubcommand(sc => sc.setName("channel").setDescription("Choose the invite tracking channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true)))
+          .addSubcommand(sc => sc.setName("on").setDescription("Enable invite tracking"))
+          .addSubcommand(sc => sc.setName("off").setDescription("Disable invite tracking"))
+          .addSubcommand(sc => sc.setName("title").setDescription("Customize invite embed title").addStringOption(o => o.setName("text").setDescription("Title template").setRequired(true).setMaxLength(256)))
+          .addSubcommand(sc => sc.setName("message").setDescription("Customize invite message").addStringOption(o => o.setName("text").setDescription("Message template").setRequired(true).setMaxLength(4000)))
+          .addSubcommand(sc => sc.setName("test").setDescription("Send a test invite tracking message"))
+          .addSubcommand(sc => sc.setName("status").setDescription("Show invite tracking settings"))),
       new SlashCommandBuilder().setName("welcome").setDescription("Customize the server welcome message")
         .addSubcommand(sc => sc.setName("on").setDescription("Enable welcome messages"))
         .addSubcommand(sc => sc.setName("off").setDescription("Disable welcome messages"))
@@ -2244,6 +2363,40 @@ client.on("interactionCreate", async interaction => {
     try{afkChannels.set(guild.id,voice.id);saveAfkChannels();await joinAfkVC(guild,voice.id);return interaction.editReply("AFK voice enabled in "+voice.name+".");}
     catch(e){afkChannels.delete(guild.id);saveAfkChannels();return interaction.editReply("AFK voice failed: "+(e.message||"Check permissions."));}
   }
+
+  if (command === "invite") {
+    if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "Manage Server permission required.", ephemeral: true });
+    const group = interaction.options.getSubcommandGroup(), sub = interaction.options.getSubcommand();
+    if (group !== "tracking") return interaction.reply({ content: "Use /invite tracking.", ephemeral: true });
+    const cfg = inviteTrackingSettings[guild.id] || { enabled: false, channelId: null, title: "📨 Member Invite Tracked", message: "**{user}** joined **{server}**!\n\n**Invited by:** {inviter}\n**Invite code:** {code}\n**Invite uses:** {uses}\n**Member count:** {count}" };
+    if (sub === "channel") {
+      const ch = interaction.options.getChannel("channel", true);
+      if (!ch.isTextBased() || !ch.isSendable()) return interaction.reply({ content: "Choose a sendable text channel.", ephemeral: true });
+      cfg.channelId = ch.id; inviteTrackingSettings[guild.id] = cfg; saveInviteTrackingSettings();
+      return interaction.reply({ content: "Invite tracking channel saved: " + ch + ".", ephemeral: true });
+    }
+    if (sub === "on" || sub === "off") {
+      if (sub === "on" && !cfg.channelId) return interaction.reply({ content: "Set a channel first with /invite tracking channel.", ephemeral: true });
+      cfg.enabled = sub === "on"; inviteTrackingSettings[guild.id] = cfg; saveInviteTrackingSettings();
+      return interaction.reply({ content: "Invite tracking is now " + sub.toUpperCase() + ".", ephemeral: true });
+    }
+    if (sub === "title" || sub === "message") {
+      cfg[sub] = interaction.options.getString("text", true);
+      inviteTrackingSettings[guild.id] = cfg; saveInviteTrackingSettings();
+      return interaction.reply({ content: "Invite tracking " + sub + " template saved.", ephemeral: true });
+    }
+    if (sub === "test") {
+      if (!cfg.channelId) return interaction.reply({ content: "Set a channel first with /invite tracking channel.", ephemeral: true });
+      cfg.enabled = true; inviteTrackingSettings[guild.id] = cfg; saveInviteTrackingSettings();
+      await interaction.deferReply({ ephemeral: true });
+      try {
+        await sendInviteTrackingMessage(guild, member, { code: "TESTCODE", uses: 1, inviterId: interaction.user.id, inviterName: interaction.user.tag }, true);
+        return interaction.editReply("Invite tracking test message sent to <#" + cfg.channelId + ">.");
+      } catch (error) { return interaction.editReply("Test failed: " + (error?.message || "Check bot permissions.")); }
+    }
+    if (sub === "status") return interaction.reply({ content: "Invite tracking: " + (cfg.enabled ? "ON" : "OFF") + "\nChannel: " + (cfg.channelId ? "<#" + cfg.channelId + ">" : "Not set") + ".", ephemeral: true });
+  }
+
   if (command === "welcome") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
     const sub = interaction.options.getSubcommand();
