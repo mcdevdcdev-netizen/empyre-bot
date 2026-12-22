@@ -1071,8 +1071,17 @@ client.on("messageCreate", async message => {
     message.channel.__zoyaEmbedSendWrapped = true;
   }
 
-  const args = message.content.trim().split(/\s+/);
-  const command = args[0].toLowerCase();
+  let args = message.content.trim().split(/\s+/);
+  let command = args[0].toLowerCase();
+
+  // Friendly aliases: !join vc is the same feature as /join vc and legacy !afkvc set.
+  if (command === "!join" && (args[1] || "").toLowerCase() === "vc") {
+    args = ["!afkvc", (args[2] || "set").toLowerCase(), ...args.slice(3)];
+    command = "!afkvc";
+  } else if (command === "!leave" && (args[1] || "").toLowerCase() === "vc") {
+    args = ["!afkvc", "off"];
+    command = "!afkvc";
+  }
 
   // Delete prefix command messages 5 seconds after they are sent.
   // Delay cleanup so command handlers have time to start and respond.
@@ -2097,6 +2106,7 @@ const commands = [
       new SlashCommandBuilder().setName("antinuke-notify").setDescription("Configure Anti-Nuke attack notifications").addStringOption(o => o.setName("action").setDescription("Notification setting").setRequired(true).addChoices({name:"set-channel",value:"set-channel"},{name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})).addChannelOption(o => o.setName("channel").setDescription("Text channel for attack alerts").setRequired(false)),
       new SlashCommandBuilder().setName("antinuke-whitelist").setDescription("Manage Anti-Nuke trusted users (Server Owner only)").addStringOption(o => o.setName("action").setDescription("Whitelist action").setRequired(true).addChoices({name:"add",value:"add"},{name:"remove",value:"remove"},{name:"list",value:"list"})).addUserOption(o => o.setName("user").setDescription("Trusted user").setRequired(false)),
       new SlashCommandBuilder().setName("afkvc").setDescription("Keep the bot in your current voice channel").addStringOption(o => o.setName("action").setDescription("Select action").setRequired(true).addChoices({name:"set",value:"set"},{name:"status",value:"status"},{name:"off",value:"off"})),
+      new SlashCommandBuilder().setName("join").setDescription("Join and stay in your voice channel").addSubcommand(sc => sc.setName("vc").setDescription("Join your current voice channel and stay connected")).addSubcommand(sc => sc.setName("status").setDescription("Check the saved voice connection")).addSubcommand(sc => sc.setName("off").setDescription("Leave and disable voice stay")),
       new SlashCommandBuilder().setName("ai").setDescription("Enable or disable AI chat").addStringOption(o => o.setName("action").setDescription("Turn AI on or off").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"})),
 
       new SlashCommandBuilder().setName("invite").setDescription("Configure invite tracking")
@@ -2429,6 +2439,31 @@ client.on("interactionCreate", async interaction => {
     data[guild.id]=[...ids];fs.writeFileSync(file,JSON.stringify(data,null,2));
     return interaction.reply({content:action==="add"?"Added "+user+" to the Anti-Nuke whitelist.":"Removed "+user+" from the Anti-Nuke whitelist.",ephemeral:true});
   }
+  if (command === "join") {
+    const action = interaction.options.getSubcommand();
+    if (action === "off") {
+      afkChannels.delete(guild.id); saveAfkChannels();
+      const conn = getVoiceConnection(guild.id);
+      if (conn && conn.state.status !== VoiceConnectionStatus.Destroyed) conn.destroy();
+      return interaction.reply({ content: "Voice stay disabled; I left the saved voice channel.", ephemeral: true });
+    }
+    if (action === "status") {
+      const id = afkChannels.get(guild.id), conn = getVoiceConnection(guild.id);
+      return interaction.reply({ content: id ? (conn?.state.status === VoiceConnectionStatus.Ready ? "Connected to <#" + id + ">." : "Configured for <#" + id + "> but not connected.") : "Voice stay is OFF.", ephemeral: true });
+    }
+    const voice = member.voice?.channel;
+    if (!voice) return interaction.reply({ content: "Join a voice channel first, then use /join vc.", ephemeral: true });
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      afkChannels.set(guild.id, voice.id); saveAfkChannels();
+      await joinAfkVC(guild, voice.id);
+      return interaction.editReply("Joined **" + voice.name + "**. I will try to reconnect if disconnected.");
+    } catch (e) {
+      afkChannels.delete(guild.id); saveAfkChannels();
+      return interaction.editReply("Voice join failed: " + (e.message || "Check Connect and View Channel permissions."));
+    }
+  }
+
   if (command === "afkvc") {
     const action=interaction.options.getString("action",true);
     if(action==="off"){afkChannels.delete(guild.id);saveAfkChannels();const conn=getVoiceConnection(guild.id);if(conn&&conn.state.status!==VoiceConnectionStatus.Destroyed)conn.destroy();return interaction.reply({content:"AFK voice disabled.",ephemeral:true});}
