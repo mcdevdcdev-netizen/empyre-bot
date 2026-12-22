@@ -287,15 +287,33 @@ async function setupLogChannels(guild) {
   if (!guild) throw new Error("Use this in a server.");
   const me = guild.members.me || await guild.members.fetchMe();
   if (!me.permissions.has(PermissionsBitField.Flags.ManageChannels)) throw new Error("Zoya Bot needs Manage Channels permission.");
-  let category = guild.channels.cache.find(c => c.type === ChannelType.GuildCategory && c.name === LOG_CATEGORY_NAME);
-  if (!category) category = await guild.channels.create({ name: LOG_CATEGORY_NAME, type: ChannelType.GuildCategory, reason: "Zoya Bot automatic logs setup" });
+
+  // Remove only the previous log channels/category managed by this setup.
+  const previous = logSettings[guild.id] || {};
+  const oldIds = new Set([
+    previous.channelId,
+    ...Object.values(previous.channels || {})
+  ].filter(Boolean));
+  for (const id of oldIds) {
+    const channel = guild.channels.cache.get(id) || await guild.channels.fetch(id).catch(() => null);
+    if (channel && channel.id !== guild.id) await channel.delete("Rebuilding Zoya Bot log channels").catch(error => console.warn("[LOGS] Could not delete old log channel:", error.message));
+  }
+  const oldCategory = guild.channels.cache.find(c => c.type === ChannelType.GuildCategory && c.name === LOG_CATEGORY_NAME);
+  if (oldCategory) {
+    const children = guild.channels.cache.filter(c => c.parentId === oldCategory.id);
+    for (const child of children.values()) {
+      await child.delete("Rebuilding Zoya Bot log category").catch(error => console.warn("[LOGS] Could not delete old category child:", error.message));
+    }
+    await oldCategory.delete("Rebuilding Zoya Bot log category").catch(error => console.warn("[LOGS] Could not delete old log category:", error.message));
+  }
+
+  const category = await guild.channels.create({ name: LOG_CATEGORY_NAME, type: ChannelType.GuildCategory, reason: "Zoya Bot fresh automatic logs setup" });
   const channels = {};
   for (const [key, name] of Object.entries(LOG_CHANNEL_DEFS)) {
-    let channel = guild.channels.cache.find(c => c.type === ChannelType.GuildText && c.name === name && c.parentId === category.id);
-    if (!channel) channel = await guild.channels.create({ name, type: ChannelType.GuildText, parent: category.id, reason: "Zoya Bot automatic logs setup" });
+    const channel = await guild.channels.create({ name, type: ChannelType.GuildText, parent: category.id, reason: "Zoya Bot fresh automatic logs setup" });
     channels[key] = channel.id;
   }
-  logSettings[guild.id] = { ...(logSettings[guild.id] || {}), channelId: channels.server, channels, enabled: true, categoryId: category.id };
+  logSettings[guild.id] = { channelId: channels.server, channels, enabled: true, categoryId: category.id };
   logChannels.set(guild.id, channels.server);
   logCategoryChannels.set(guild.id, channels);
   logsEnabled.add(guild.id);
