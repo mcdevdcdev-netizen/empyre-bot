@@ -1,6 +1,7 @@
 const {
   Client,
   GatewayIntentBits,
+  ChannelType,
   PermissionsBitField,
   AuditLogEvent,
   EmbedBuilder,
