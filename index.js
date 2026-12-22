@@ -119,7 +119,7 @@ client.lavalink.on("trackError", async (player, failedTrack, payload) => {
         if (fallbackTrack) break;
       }
       if (fallbackTrack) {
-        await player.queue.add(fallbackTrack);
+        await player.queue.add(toYtDlpTrack(fallbackTrack));
         if (player.queue.current) await player.skip();
         else await player.play();
         if (channel) await channel.send({ embeds: [embed("Trying alternate source", "The first result could not play, so Zoya is trying another result: **" + fallbackTrack.info.title + "**.")] }).catch(() => {});
