@@ -1385,6 +1385,13 @@ client.on("messageCreate", async message => {
 
 client.once("ready", async () => {
   try {
+    await client.lavalink.init({ ...client.user });
+    console.log("[LAVALINK] Manager initialized for", client.user.tag);
+  } catch (error) {
+    console.error("[LAVALINK] Manager initialization failed:", error);
+  }
+
+  try {
     const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
     const commands = [
       new SlashCommandBuilder()
