@@ -1586,7 +1586,7 @@ client.on("messageCreate", async message => {
     if (sub === "footer") { const value = message.content.trim().split(/\s+/).slice(2).join(" "); if (!value) return message.reply("Add footer text after `!welcome footer`."); cfg.footer = value.slice(0, 2048); welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome footer updated."); }
     if (sub === "avatar") { const value = (args[2] || "").toLowerCase(); if (!["on", "off"].includes(value)) return message.reply("Use `!welcome avatar on` or `!welcome avatar off`."); cfg.avatar = value === "on"; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Member avatar " + (cfg.avatar ? "enabled." : "disabled.")); }
     if (sub === "preview") return message.reply({ embeds: [getWelcomeEmbed(message.member)] });
-    if (sub === "reset") { welcomeSettings[id] = { channelId: cfg.channelId, enabled: cfg.enabled, title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "PLAY SOLDER", avatar: true }; saveWelcomeSettings(); return message.reply("Welcome settings reset to the luxury default."); }
+    if (sub === "reset") { welcomeSettings[id] = { channelId: cfg.channelId, enabled: cfg.enabled, title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "{server}", avatar: true }; saveWelcomeSettings(); return message.reply("Welcome settings reset to the luxury default."); }
     return message.reply("**Welcome setup**\n`!welcome channel #channel`\n`!welcome title Your title`\n`!welcome desc Your main description`\n`!welcome image https://image-url`\n`!welcome color #7C4DFF`\n`!welcome footer Your footer`\n`!welcome avatar on/off`\n`!welcome preview`\n`!welcome on/off`\n`!welcome reset`\n\n**Placeholders:** `{user}`, `{username}`, `{server}`, `{count}`.");
   }
 
@@ -2247,7 +2247,7 @@ client.on("interactionCreate", async interaction => {
   if (command === "welcome") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
     const sub = interaction.options.getSubcommand();
-    const cfg = welcomeSettings[guild.id] || { channelId: interaction.channelId, enabled: false, title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "PLAY SOLDER", avatar: true };
+    const cfg = welcomeSettings[guild.id] || { channelId: interaction.channelId, enabled: false, title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "{server}", avatar: true };
     if (sub === "on") {
       if (!cfg.channelId) cfg.channelId = interaction.channelId;
       cfg.enabled = true;
@@ -2274,7 +2274,7 @@ client.on("interactionCreate", async interaction => {
     } else if (sub === "avatar") {
       cfg.avatar = interaction.options.getBoolean("enabled", true);
     } else if (sub === "reset") {
-      Object.assign(cfg, { title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "PLAY SOLDER", avatar: true });
+      Object.assign(cfg, { title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "{server}", avatar: true });
     } else if (sub === "preview") {
       return interaction.reply({embeds:[getWelcomeEmbed(member)],ephemeral:true});
     }
