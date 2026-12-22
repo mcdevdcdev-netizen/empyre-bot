@@ -160,7 +160,7 @@ const WELCOME_DATA_DIR = process.env.WELCOME_DATA_DIR || "/data";
 try { fs.mkdirSync(WELCOME_DATA_DIR, { recursive: true }); } catch (_) {}
 const WELCOME_SETTINGS_FILE = path.join(WELCOME_DATA_DIR, "welcome-settings.json");
 const DEFAULT_WELCOME_IMAGE = "https://cdn.discordapp.com/attachments/1581320733483868190/1584947436936237148/IMG-20261218-WA0001.jpg?ex=6b2be0d3&is=6b2a8f53&hm=f3bb82b887d380a306af5c50a72c9250886c359d85ae6feaee221bb572645b64&";
-const DEFAULT_WELCOME_TITLE = "🏆 WELCOME TO THE ELITE COMMUNITY";
+const DEFAULT_WELCOME_TITLE = "🏆 WELCOME TO THE {server}";
 const DEFAULT_WELCOME_DESCRIPTION = "Congratulations {user}! 🎊\n\nYou've officially become part of our family.\n\n💠 Respect everyone.\n💠 Follow the guidelines.\n💠 Be active and enjoy!\n\n**Stay awesome. Stay legendary.**";
 let welcomeSettings = {};
 try { welcomeSettings = JSON.parse(fs.readFileSync(WELCOME_SETTINGS_FILE, "utf8")); } catch (_) {}
@@ -170,13 +170,13 @@ function saveWelcomeSettings() {
 }
 function getWelcomeEmbed(member) {
   const cfg = welcomeSettings[member.guild.id] || {};
-  const replace = value => String(value ?? "").replace(/\{user\}/gi, member.toString()).replace(/\{username\}/gi, member.user.username).replace(/\{server\}/gi, "PLAY SOLDER").replace(/\{count\}/gi, String(member.guild.memberCount));
+  const replace = value => String(value ?? "").replace(/\{user\}/gi, member.toString()).replace(/\{username\}/gi, member.user.username).replace(/\{server\}/gi, member.guild.name).replace(/\{count\}/gi, String(member.guild.memberCount));
   const colorText = String(cfg.color || "7C4DFF").replace(/^#/, "");
   const color = /^[0-9a-f]{6}$/i.test(colorText) ? parseInt(colorText, 16) : 0x7C4DFF;
   const e = new EmbedBuilder().setColor(color)
     .setTitle(replace(cfg.title || DEFAULT_WELCOME_TITLE))
     .setDescription(replace(cfg.description || DEFAULT_WELCOME_DESCRIPTION))
-    .setFooter({ text: replace(cfg.footer || "PLAY SOLDER") });
+    .setFooter({ text: replace(cfg.footer || "{server}") });
   if (cfg.avatar !== false) e.setThumbnail(member.user.displayAvatarURL({ extension: "png", size: 256 }));
   if (cfg.image) e.setImage(cfg.image);
   return e;
@@ -1575,7 +1575,7 @@ client.on("messageCreate", async message => {
   if (command === "!welcome") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply("You need Manage Server permission.");
     const id = message.guild.id;
-    const cfg = welcomeSettings[id] || { channelId: message.channel.id, enabled: false, title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "PLAY SOLDER", avatar: true };
+    const cfg = welcomeSettings[id] || { channelId: message.channel.id, enabled: false, title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "{server}", avatar: true };
     const sub = (args[1] || "").toLowerCase();
     if (sub === "on") { if (!cfg.channelId) cfg.channelId = message.channel.id; cfg.enabled = true; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome messages enabled in <#" + cfg.channelId + ">."); }
     if (sub === "off") { cfg.enabled = false; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome messages disabled."); }
