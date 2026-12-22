@@ -77,20 +77,27 @@ client.lavalink = new LavalinkManager({
 });
 
 client.on("raw", data => client.lavalink.sendRawData(data));
-client.lavalink.on("trackStart", (player, track) => {
+client.lavalink.on("trackStart", (player, track, payload) => {
+  console.log("[MUSIC] TRACK_START", JSON.stringify({ guildId: player.guildId, title: track?.info?.title, payload }));
   const channel = client.channels.cache.get(player.textChannelId);
   if (channel) channel.send({ embeds: [embed("<a:minecreft:1581298392271691919> Now Playing", "**" + track.info.title + "**\nRequested by " + (track.requester?.tag || track.requester?.username || "Unknown") + (track.info.uri ? "\n" + track.info.uri : ""))] }).catch(() => {});
 });
 client.lavalink.on("trackError", (player, track, payload) => {
+  console.error("[MUSIC] TRACK_ERROR", JSON.stringify({ guildId: player.guildId, title: track?.info?.title, payload }));
   const channel = client.channels.cache.get(player.textChannelId);
   if (channel) channel.send({ embeds: [embed("Music playback error", payload?.exception?.message || "The track could not be played.")] }).catch(() => {});
 });
+client.lavalink.on("trackStuck", (player, track, payload) => {
+  console.error("[MUSIC] TRACK_STUCK", JSON.stringify({ guildId: player.guildId, title: track?.info?.title, payload }));
+});
 client.lavalink.on("queueEnd", player => {
+  console.log("[MUSIC] QUEUE_END", player.guildId);
   const channel = client.channels.cache.get(player.textChannelId);
   if (channel) channel.send({ embeds: [embed("Queue finished", "No more tracks are waiting.")] }).catch(() => {});
 });
 client.lavalink.nodeManager.on("connect", node => console.log("[LAVALINK] Connected:", node.id));
-client.lavalink.nodeManager.on("error", (node, error) => console.error("[LAVALINK]", node.id, error?.message || error));
+client.lavalink.nodeManager.on("error", (node, error, payload) => console.error("[LAVALINK] NODE_ERROR", node.id, error?.message || error, payload));
+client.lavalink.on("debug", (eventKey, eventData) => console.log("[LAVALINK DEBUG]", eventKey, JSON.stringify(eventData)));
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY
