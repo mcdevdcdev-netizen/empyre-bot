@@ -581,6 +581,108 @@ function embed(title, description) {
     .setTimestamp();
 }
 
+
+const ANNOUNCEMENT_DATA_DIR = process.env.ANNOUNCEMENT_DATA_DIR || "/data";
+try { fs.mkdirSync(ANNOUNCEMENT_DATA_DIR, { recursive: true }); } catch (_) {}
+const ANNOUNCEMENT_SETTINGS_FILE = path.join(ANNOUNCEMENT_DATA_DIR, "announcement-settings.json");
+let announcementSettings = {};
+try { announcementSettings = JSON.parse(fs.readFileSync(ANNOUNCEMENT_SETTINGS_FILE, "utf8")); } catch (_) {}
+function saveAnnouncementSettings() {
+  fs.mkdirSync(ANNOUNCEMENT_DATA_DIR, { recursive: true });
+  fs.writeFileSync(ANNOUNCEMENT_SETTINGS_FILE, JSON.stringify(announcementSettings, null, 2));
+}
+function parseTimeSpan(value) {
+  const match = String(value || "").trim().match(/^(\d+(?:\.\d+)?)\s*(s|sec|m|min|h|hr|d|day)s?$/i);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  const multiplier = unit === "s" || unit === "sec" ? 1000 : unit === "m" || unit === "min" ? 60000 : unit === "h" || unit === "hr" ? 3600000 : 86400000;
+  const result = amount * multiplier;
+  return Number.isFinite(result) && result >= 60000 && result <= 365 * 86400000 ? result : null;
+}
+function describeTimeSpan(ms) {
+  let remaining = Math.max(0, Math.floor(ms / 1000));
+  const parts = [];
+  const days = Math.floor(remaining / 86400); remaining %= 86400;
+  const hours = Math.floor(remaining / 3600); remaining %= 3600;
+  const minutes = Math.floor(remaining / 60); remaining %= 60;
+  if (days) parts.push(days + "d");
+  if (hours) parts.push(hours + "h");
+  if (minutes) parts.push(minutes + "m");
+  if (!parts.length) parts.push(remaining + "s");
+  return parts.join(" ");
+}
+function getAnnouncementSettings(guildId) {
+  if (!announcementSettings[guildId]) announcementSettings[guildId] = { channelId: null, offline: null, maintenance: null };
+  return announcementSettings[guildId];
+}
+function makeOfflineAnnouncementEmbed(plan) {
+  const start = Math.floor(plan.startAt / 1000);
+  const end = Math.floor((plan.startAt + plan.durationMs) / 1000);
+  const now = Date.now();
+  const state = now < plan.startAt ? "PLANNED" : now < plan.startAt + plan.durationMs ? "PLANNED WINDOW IN PROGRESS" : "EXPECTED WINDOW PASSED";
+  const timing = now < plan.startAt ? "Zoya Bot is expected to go offline <t:" + start + ":R>." : now < plan.startAt + plan.durationMs ? "The planned downtime window has started." : "The expected downtime window has passed. Awaiting a confirmed recovery update.";
+  return zoyaEmbed(new EmbedBuilder()).setColor(0xE67E22)
+    .setTitle("<:vm_announce:1581298965343899698> Zoya Bot • Planned Offline Notice")
+    .setDescription("**" + state + "**\n" + timing + "\n\nThis is a planned notice; it does not shut down or restart the hosting service automatically.")
+    .addFields(
+      { name: "Planned start", value: "<t:" + start + ":F>\n(<t:" + start + ":R>)", inline: true },
+      { name: "Expected duration", value: describeTimeSpan(plan.durationMs), inline: true },
+      { name: "Expected return", value: "<t:" + end + ":F>\n(<t:" + end + ":R>)", inline: true },
+      { name: "Reason", value: String(plan.reason || "Scheduled maintenance").slice(0, 1024), inline: false }
+    )
+    .setFooter({ text: "Zoya Bot • Planned service notice" }).setTimestamp();
+}
+function makeMaintenanceEmbed(active, reason, startedAt) {
+  return zoyaEmbed(new EmbedBuilder()).setColor(active ? 0xE67E22 : 0x2ECC71)
+    .setTitle(active ? "<a:config:1581298831260254241> Zoya Bot • Maintenance Started" : "<:green_check:1581300414131867779> Zoya Bot • Maintenance Completed")
+    .setDescription(active ? "**Maintenance announcement**\nSome bot features may be temporarily unavailable while changes are being applied.\n\n**Reason:** " + String(reason || "Scheduled system maintenance").slice(0, 2500) : "**Maintenance is complete.** Zoya Bot services are available again.\n\n**Previous maintenance:** " + String(reason || "Scheduled system maintenance").slice(0, 1500))
+    .addFields({ name: "Started", value: startedAt ? "<t:" + Math.floor(startedAt / 1000) + ":F>" : "Not recorded", inline: true })
+    .setFooter({ text: "Zoya Bot • Service announcement" }).setTimestamp();
+}
+async function resolveAnnouncementChannel(guild, config, fallbackChannel) {
+  const id = config.channelId || fallbackChannel?.id;
+  if (!id) throw new Error("Choose an announcement channel first.");
+  const channel = await guild.channels.fetch(id).catch(() => null);
+  if (!channel || !channel.isTextBased() || !channel.isSendable()) throw new Error("The saved announcement channel is unavailable or not sendable.");
+  return channel;
+}
+async function getCurrentInviteStats(guild) {
+  const invites = await guild.invites.fetch();
+  const totals = new Map();
+  for (const invite of invites.values()) {
+    const inviter = invite.inviter;
+    if (!inviter) continue;
+    const current = totals.get(inviter.id) || { user: inviter, uses: 0, codes: 0 };
+    current.uses += Number(invite.uses || 0);
+    current.codes += 1;
+    totals.set(inviter.id, current);
+  }
+  return [...totals.values()].sort((a, b) => b.uses - a.uses || a.user.username.localeCompare(b.user.username));
+}
+function makeServerInfoEmbed(guild, owner) {
+  const icon = guild.iconURL({ extension: "png", size: 1024 });
+  const banner = guild.bannerURL({ extension: "png", size: 1024 });
+  const textChannels = guild.channels.cache.filter(ch => ch.type === 0 || ch.type === 5).size;
+  const voiceChannels = guild.channels.cache.filter(ch => ch.type === 2 || ch.type === 13).size;
+  const roles = Math.max(0, guild.roles.cache.size - 1);
+  const created = Math.floor(guild.createdTimestamp / 1000);
+  const e = zoyaEmbed(new EmbedBuilder()).setColor(0x5865F2)
+    .setTitle("<:discord:1581994416183181372> " + guild.name + " • Server Information")
+    .addFields(
+      { name: "<:1stplace:1581299164925665381> Owner", value: owner ? owner.user.tag : "Unavailable", inline: true },
+      { name: "<:amethyst:1581300245575372811> Members", value: String(guild.memberCount), inline: true },
+      { name: "<:config:1581298831260254241> Server ID", value: guild.id, inline: true },
+      { name: "<:green_check:1581300414131867779> Channels", value: "Text: " + textChannels + "\nVoice: " + voiceChannels, inline: true },
+      { name: "<:nitro:1581298495183392917> Boosts", value: "Level " + guild.premiumTier + " • " + (guild.premiumSubscriptionCount || 0) + " boosts", inline: true },
+      { name: "<:ms_statusup:1581298354539733153> Roles", value: String(roles), inline: true },
+      { name: "<:article_gif:1581998449178714226> Created", value: "<t:" + created + ":F>\n<t:" + created + ":R>", inline: false }
+    ).setFooter({ text: "Zoya Bot • Server information" }).setTimestamp();
+  if (icon) e.setThumbnail(icon);
+  if (banner) e.setImage(banner);
+  return e;
+}
+
 const STATUS_DATA_DIR = process.env.STATUS_DATA_DIR || "/data";
 try { fs.mkdirSync(STATUS_DATA_DIR, { recursive: true }); } catch (_) {}
 const STATUS_SETTINGS_FILE = path.join(STATUS_DATA_DIR, "status-settings.json");
@@ -1638,6 +1740,101 @@ client.on("messageCreate", async message => {
       guide.edit({ components: [] }).catch(() => {});
     });
     return;
+  }
+
+  if (command === "!server") {
+    const sub = (args[1] || "help").toLowerCase();
+    if (sub === "icon") {
+      const icon = message.guild.iconURL({ extension: "png", size: 1024 });
+      if (!icon) return message.reply({ embeds: [embed("Server icon unavailable", "This server has no custom icon.")] });
+      return message.reply({ embeds: [embed("<:discord:1581994416183181372> " + message.guild.name + " • Server Icon", "Server icon preview.").setImage(icon)] });
+    }
+    if (sub === "info") {
+      const owner = await message.guild.fetchOwner().catch(() => null);
+      return message.reply({ embeds: [makeServerInfoEmbed(message.guild, owner)] });
+    }
+    return message.reply({ embeds: [embed("Server commands", "!server icon\n!server info")] });
+  }
+
+  if (command === "!offline") {
+    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Manage Server permission is required.")] });
+    const sub = (args[1] || "help").toLowerCase();
+    const cfg = getAnnouncementSettings(message.guild.id);
+    if (sub === "channel") {
+      const channel = message.mentions.channels.first();
+      if (!channel || !channel.isTextBased() || !channel.isSendable()) return message.reply({ embeds: [embed("Offline announcement channel", "Usage: !offline channel #channel")] });
+      cfg.channelId = channel.id; saveAnnouncementSettings();
+      return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Announcement channel saved", "Offline and maintenance announcements will use " + channel + ".")] });
+    }
+    if (sub === "announce") {
+      const raw = message.content.trim().replace(/^!offline\s+announce\s*/i, "");
+      const match = raw.match(/^(\S+)\s+(\S+)\s*\|\s*([\s\S]+)$/);
+      if (!match) return message.reply({ embeds: [embed("Planned offline notice", "Usage: !offline announce 10m 30m | reason\nFirst value: time until downtime. Second value: expected downtime duration. Example: !offline announce 10m 1h | Server update and restart")] });
+      const startDelay = parseTimeSpan(match[1]);
+      const duration = parseTimeSpan(match[2]);
+      if (!startDelay || !duration) return message.reply({ embeds: [embed("Invalid time format", "Use values such as 1m, 10m, 2h, or 1d. Minimum is 1 minute.")] });
+      cfg.channelId = cfg.channelId || message.channel.id;
+      cfg.offline = { startAt: Date.now() + startDelay, durationMs: duration, reason: match[3].trim().slice(0, 1000), createdBy: message.author.id, createdAt: Date.now() };
+      try { saveAnnouncementSettings(); } catch (_) { cfg.offline = null; return message.reply({ embeds: [embed("Save failed", "Could not save the planned offline notice.")] }); }
+      try {
+        const channel = await resolveAnnouncementChannel(message.guild, cfg, message.channel);
+        const posted = await channel.send({ embeds: [makeOfflineAnnouncementEmbed(cfg.offline)], allowedMentions: { parse: [] } });
+        cfg.offline.messageId = posted.id; saveAnnouncementSettings();
+        return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Planned offline notice posted", "Published in " + channel + ".\nStart: <t:" + Math.floor(cfg.offline.startAt / 1000) + ":R>\nExpected duration: " + describeTimeSpan(duration))] });
+      } catch (error) {
+        console.error("[OFFLINE ANNOUNCE]", error);
+        return message.reply({ embeds: [embed("Announcement failed", String(error.message || error).slice(0, 700))] });
+      }
+    }
+    if (sub === "status") return message.reply({ embeds: [cfg.offline ? makeOfflineAnnouncementEmbed(cfg.offline) : embed("No planned downtime", "There is no upcoming offline notice. Use !offline announce 10m 30m | reason.")] });
+    if (sub === "cancel") {
+      if (!cfg.offline) return message.reply({ embeds: [embed("Nothing to cancel", "No planned offline notice is saved.")] });
+      const old = cfg.offline; cfg.offline = null; saveAnnouncementSettings();
+      try {
+        const channel = await resolveAnnouncementChannel(message.guild, cfg, message.channel);
+        await channel.send({ embeds: [embed("<:green_check:1581300414131867779> Planned downtime cancelled", "The previous offline plan has been cancelled.\nReason: " + String(old.reason || "Not specified").slice(0, 800))], allowedMentions: { parse: [] } });
+      } catch (error) { console.warn("[OFFLINE ANNOUNCE] Cancellation notice could not be posted:", error.message || error); }
+      return message.reply({ embeds: [embed("Offline plan cancelled", "The planned downtime notice has been cleared.")] });
+    }
+    return message.reply({ embeds: [embed("Offline announcement help", "!offline channel #channel\n!offline announce 10m 30m | reason\n!offline status\n!offline cancel")] });
+  }
+
+  if (command === "!maintenance") {
+    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Manage Server permission is required.")] });
+    const sub = (args[1] || "help").toLowerCase();
+    const cfg = getAnnouncementSettings(message.guild.id);
+    if (sub === "channel") {
+      const channel = message.mentions.channels.first();
+      if (!channel || !channel.isTextBased() || !channel.isSendable()) return message.reply({ embeds: [embed("Maintenance announcement channel", "Usage: !maintenance channel #channel")] });
+      cfg.channelId = channel.id; saveAnnouncementSettings();
+      return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Announcement channel saved", "Offline and maintenance announcements will use " + channel + ".")] });
+    }
+    if (sub === "start") {
+      if (cfg.maintenance?.active) return message.reply({ embeds: [embed("Maintenance already active", "Use !maintenance end when the maintenance is complete.")] });
+      const reason = message.content.trim().replace(/^!maintenance\s+start\s*/i, "").trim() || "Scheduled system maintenance";
+      cfg.channelId = cfg.channelId || message.channel.id;
+      cfg.maintenance = { active: true, reason: reason.slice(0, 1500), startedAt: Date.now(), startedBy: message.author.id };
+      saveAnnouncementSettings();
+      try {
+        const channel = await resolveAnnouncementChannel(message.guild, cfg, message.channel);
+        await channel.send({ embeds: [makeMaintenanceEmbed(true, cfg.maintenance.reason, cfg.maintenance.startedAt)], allowedMentions: { parse: [] } });
+        return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Maintenance announcement posted", "Maintenance status is now marked ACTIVE in " + channel + ".")] });
+      } catch (error) {
+        console.error("[MAINTENANCE]", error);
+        return message.reply({ embeds: [embed("Announcement failed", String(error.message || error).slice(0, 700))] });
+      }
+    }
+    if (sub === "end") {
+      if (!cfg.maintenance?.active) return message.reply({ embeds: [embed("Maintenance is not active", "There is no active maintenance notice to close.")] });
+      const previous = cfg.maintenance; cfg.maintenance = { ...previous, active: false, endedAt: Date.now() }; saveAnnouncementSettings();
+      try {
+        const channel = await resolveAnnouncementChannel(message.guild, cfg, message.channel);
+        await channel.send({ embeds: [makeMaintenanceEmbed(false, previous.reason, previous.startedAt)], allowedMentions: { parse: [] } });
+      } catch (error) { console.warn("[MAINTENANCE] Completion notice could not be posted:", error.message || error); }
+      return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Maintenance completed", "Maintenance status has been changed to COMPLETE.")] });
+    }
+    if (sub === "status") return message.reply({ embeds: [cfg.maintenance ? makeMaintenanceEmbed(cfg.maintenance.active, cfg.maintenance.reason, cfg.maintenance.startedAt) : embed("Maintenance status", "No maintenance session has been recorded.")] });
+    return message.reply({ embeds: [embed("Maintenance help", "!maintenance channel #channel\n!maintenance start [reason]\n!maintenance status\n!maintenance end")] });
   }
 
   if (command === "!status") {
