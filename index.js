@@ -69,7 +69,7 @@ client.lavalink = new LavalinkManager({
   client: { id: process.env.CLIENT_ID || process.env.DISCORD_CLIENT_ID || "0", username: "ZOYA BOT" },
   autoSkip: true,
   playerOptions: {
-    defaultSearchPlatform: "scsearch",
+    defaultSearchPlatform: "ytsearch",
     onDisconnect: { autoReconnect: true, destroyPlayer: false },
     onEmptyQueue: { destroyAfterMs: 60000, destroyPlayer: true }
   },
@@ -1307,22 +1307,28 @@ client.on("messageCreate", async message => {
         if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
         await player.connect();
         const isSpotifySearch = query.toLowerCase().startsWith("spotify ");
-        const isDirectUrl = /^https?:\/\//i.test(query);
-        const searchQuery = isSpotifySearch ? "spsearch:" + query.slice(8).trim() : (isDirectUrl ? query : "scsearch:" + query);
-        let result = await player.search({ query: searchQuery }, message.author);
-        // SoundCloud's built-in Lavalink source can fail on newer AAC-HLS results.
-        // If it returns nothing, retry the same title on the YouTube source.
-        if (!result?.tracks?.length && !isDirectUrl && !isSpotifySearch) {
-          console.warn("[MUSIC] SoundCloud returned no tracks; trying YouTube search.");
+        const isDirectUrl = /^https?:\\/\\//i.test(query);
+        let result;
+        if (isDirectUrl) {
+          result = await player.search({ query }, message.author);
+        } else if (isSpotifySearch) {
+          result = await player.search({ query: "spsearch:" + query.slice(8).trim() }, message.author);
+        } else {
+          // Prefer YouTube; SoundCloud is only a fallback because many nodes
+          // are deployed without the SoundCloud source plugin.
           result = await player.search({ query: "ytsearch:" + query }, message.author);
+          if (!result?.tracks?.length) {
+            console.warn("[MUSIC] YouTube returned no tracks; trying SoundCloud.");
+            result = await player.search({ query: "scsearch:" + query }, message.author);
+          }
         }
-        if (!result?.tracks?.length) return message.reply({ embeds: [embed("No results", "No playable tracks found from SoundCloud or YouTube. Try another song title or a direct track URL.")] });
+        if (!result?.tracks?.length) return message.reply({ embeds: [embed("No results", "No playable tracks found. The Lavalink node must have a working YouTube source enabled.")] });
         const track = result.tracks[0];
-        // Direct playback: replace the current track instead of adding to a queue.
-        if (player.playing || player.paused || player.queue.current) await player.stopPlaying(true, false);
+        const wasIdle = !player.playing && !player.paused && !player.queue.current;
         await player.queue.add(track);
-        await player.play();
-        return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Now Playing", "**" + track.info.title + "**\nQueue is disabled; this track starts immediately.")] });
+        if (wasIdle) await player.play();
+        const queuedCount = Array.isArray(player.queue.tracks) ? player.queue.tracks.length : 0;
+        return message.reply({ embeds: [embed(wasIdle ? "<:green_check:1581300414131867779> Now Playing" : "<:green_check:1581300414131867779> Added to Queue", "**" + track.info.title + "**" + (wasIdle ? "\\nPlayback starting now." : "\\nPosition: **" + (queuedCount + 1) + "**"))] });
       } catch (error) {
         console.error("[LAVALINK MUSIC]", error);
         return message.reply({ embeds: [embed("Music error", error.message || "Could not load this track. Check Lavalink and voice permissions.")] });
@@ -1334,7 +1340,18 @@ client.on("messageCreate", async message => {
     if (sub === "resume") { if (!player.paused) return message.reply({ embeds: [embed("Not paused", "Playback is not paused.")] }); await player.resume(); return message.reply({ embeds: [embed("Resumed", "Playback resumed.")] }); }
     if (sub === "skip") { if (!player.queue.current) return message.reply({ embeds: [embed("Nothing playing", "Nothing to skip.")] }); await player.skip(); return message.reply({ embeds: [embed("Skipped", "Moving to the next track.")] }); }
     if (sub === "stop") { await player.stopPlaying(true, false); await player.disconnect(); return message.reply({ embeds: [embed("Stopped", "Playback stopped, queue cleared, and I left voice.")] }); }
-    if (sub === "queue" || sub === "shuffle") return message.reply({ embeds: [embed("Queue Disabled", "Zoya uses direct playback. Use !music play <song> to replace the current track.")] });
+    if (sub === "queue") {
+      const current = player.queue.current;
+      const tracks = Array.isArray(player.queue.tracks) ? player.queue.tracks : [];
+      const upcoming = tracks.slice(0, 10).map((track, index) => "**" + (index + 1) + ".** " + (track.info?.title || "Unknown track")).join("\\n");
+      return message.reply({ embeds: [embed("Music Queue", (current ? "**Now Playing:** " + current.info.title : "**Nothing is playing**") + (upcoming ? "\\n\\n**Up Next:**\\n" + upcoming : "\\n\\nQueue is empty."))] });
+    }
+    if (sub === "shuffle") {
+      if (!Array.isArray(player.queue.tracks) || player.queue.tracks.length < 2) return message.reply({ embeds: [embed("Shuffle", "Add at least two upcoming tracks first.")] });
+      if (typeof player.queue.shuffle !== "function") return message.reply({ embeds: [embed("Shuffle unavailable", "This Lavalink queue version does not expose shuffle.")] });
+      await player.queue.shuffle();
+      return message.reply({ embeds: [embed("Shuffled", "Upcoming tracks have been shuffled.")] });
+    }
     if (sub === "nowplaying" || sub === "np") {
       const track = player.queue.current;
       return message.reply({ embeds: [embed("Now Playing", track ? "**" + track.info.title + "**" + (track.info.uri ? "\n" + track.info.uri : "") : "Nothing is playing.")] });
