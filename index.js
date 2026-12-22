@@ -900,7 +900,7 @@ client.on("messageCreate", async message => {
       });
     }, 5000);
   }
-  if (command === "!guideline") {
+  if (command === "!guideline" || command === "!rules") {
     const guideline = zoyaEmbed(new EmbedBuilder())
       .setColor(0x7C4DFF)
       .setTitle("<:bookandquil:1582827105513771142> Zoya Bot • Guidelines")
