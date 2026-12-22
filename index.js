@@ -117,7 +117,7 @@ function saveTicketConfigs() {
 }
 function ticketEmbed(title, description) {
   return new EmbedBuilder().setColor(0x7C4DFF).setTitle(title).setDescription(description)
-    .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Ticket Support" }).setTimestamp();
+    .setFooter({ text: "Zoya Bot • Ticket Support" }).setTimestamp();
 }
 
 
@@ -175,7 +175,7 @@ async function joinAfkVC(guild, channelId) {
     channelId: channel.id,
     guildId: guild.id,
     adapterCreator: guild.voiceAdapterCreator,
-    selfDeaf: true,
+    selfDeaf: false,
     selfMute: false
   });
 
@@ -259,7 +259,7 @@ async function punishAntiNukeExecutor(guild, auditType, targetId, action) {
         "**Executor:** " + entry.executor.tag + " (" + entry.executor.id + ")\n**Action:** " + action + "\nCheck Ban Members permission and bot role hierarchy.");
       return;
     }
-    await attacker.ban({ reason: "Eᴍᴘʏʀᴇ Anti-Nuke: unauthorized " + action });
+    await attacker.ban({ reason: "Zoya Anti-Nuke: unauthorized " + action });
     await sendAntiNukeAttackNotification(guild, { attacker: entry.executor.tag, userId: entry.executor.id, action, result: "ATTACKER BANNED" });
     sendLog(guild, "<:green_check:1581300414131867779> Anti-Nuke attacker banned",
       "**Attacker:** " + entry.executor.tag + " (" + entry.executor.id + ")\n**Action:** " + action);
@@ -284,7 +284,7 @@ function embed(title, description) {
     .setColor(0x5865F2)
     .setTitle(title)
     .setDescription(description)
-    .setFooter({ text: "Eᴍᴘʏʀᴇ Bot" })
+    .setFooter({ text: "Zoya Bot" })
     .setTimestamp();
 }
 
@@ -417,7 +417,7 @@ client.once("ready", async () => {
   }
   client.user.setPresence({
     status: "dnd",
-    activities: [{ name: "!help | Eᴍᴘʏʀᴇ Bot" }]
+    activities: [{ name: "!help | Zoya Bot" }]
   });
 });
 
@@ -436,7 +436,7 @@ client.on("guildMemberAdd", async member => {
   channel.send({
     embeds: [
       embed(
-        "Welcome to Eᴍᴘʏʀᴇ Bot!",
+        "Welcome to Zoya Bot!",
         `Welcome ${member}!\nYou are member **#${member.guild.memberCount}**.`
       )
     ]
@@ -539,7 +539,7 @@ client.on("channelDelete", async channel => {
     const options = {
       name: channel.name,
       type: channel.type,
-      reason: "Eᴍᴘʏʀᴇ Anti-Nuke: automatically restore deleted channel",
+      reason: "Zoya Anti-Nuke: automatically restore deleted channel",
       permissionOverwrites: channel.permissionOverwrites.cache.map(overwrite => ({
         id: overwrite.id,
         allow: overwrite.allow.bitfield.toString(),
@@ -597,7 +597,7 @@ client.on("roleDelete", async role => {
       hoist: role.hoist,
       mentionable: role.mentionable,
       permissions: role.permissions.bitfield,
-      reason: "Eᴍᴘʏʀᴇ Anti-Nuke: automatically restore deleted role"
+      reason: "Zoya Anti-Nuke: automatically restore deleted role"
     });
     await restored.setPosition(role.rawPosition).catch(() => {});
     sendLog(role.guild, "<:green_check:1581300414131867779> Role recovered",
@@ -940,9 +940,9 @@ client.on("messageCreate", async message => {
       if (index === -1) {
         const overview = new EmbedBuilder()
           .setColor(0x7C4DFF)
-          .setTitle("<a:article_gif:1581998449178714226> Eᴍᴘʏʀᴇ / COMMAND GUIDE")
+          .setTitle("<a:article_gif:1581998449178714226> Zoya / COMMAND GUIDE")
           .setDescription(
-            "WELCOME TO Eᴍᴘʏʀᴇ — YOUR SERVER'S SMART DISCORD BOT.\n" +
+            "WELCOME TO Zoya — YOUR SERVER'S SMART DISCORD BOT.\n" +
             "Choose a category below, or use **Next** to explore the guide.\n\n" +
             "<:1stplace:1581299164925665381> **COMMANDS**\n" +
             "**" + totalCommands + "** to explore\n\n" +
@@ -951,22 +951,22 @@ client.on("messageCreate", async message => {
             "<:ms_statusup:1581298354539733153> **YOUR ACCESS**\n" +
             "Public commands + server-admin tools\n\n" +
             categories.map(c => c.emoji + " **" + c.name + "**\n" + c.description + "\n`" + c.commands.length + " commands`").join("\n\n") +
-            "\n\n<:vm_announce:1581298965343899698> **SUPPORT SERVER**\n[Join Eᴍᴘʏʀᴇ Support]( " + supportUrl + " )"
+            "\n\n<:vm_announce:1581298965343899698> **SUPPORT SERVER**\n[Join Zoya Support]( " + supportUrl + " )"
           )
-          .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Made for your server" })
+          .setFooter({ text: "Zoya Bot • Made for your server" })
           .setTimestamp();
         return overview;
       }
       const category = categories[index];
       const detail = new EmbedBuilder()
         .setColor(0x7C4DFF)
-        .setTitle(category.emoji + " Eᴍᴘʏʀᴇ / " + category.name.toUpperCase())
+        .setTitle(category.emoji + " Zoya / " + category.name.toUpperCase())
         .setDescription(
           category.description + "\n\n" +
           category.commands.map(([name, desc], i) => "**" + (i + 1) + ". `" + name + "`**\n" + desc).join("\n\n") +
           "\n\n<:vm_announce:1581298965343899698> [Support Server](" + supportUrl + ")"
         )
-        .setFooter({ text: "Category " + (index + 1) + " of " + categories.length + " • Eᴍᴘʏʀᴇ Bot" })
+        .setFooter({ text: "Category " + (index + 1) + " of " + categories.length + " • Zoya Bot" })
         .setTimestamp();
       return detail;
     };
@@ -1064,12 +1064,12 @@ client.on("messageCreate", async message => {
       embeds: [
         new EmbedBuilder()
           .setColor(0x5865F2)
-          .setTitle("<:discord:1581994416183181372> Eᴍᴘʏʀᴇ Bot • Pong!")
+          .setTitle("<:discord:1581994416183181372> Zoya Bot • Pong!")
           .setDescription(
             "<a:18:1581298552519270440> **Connection:** Online\n" +
             "<:ms_tick:1581299667256484012> **WebSocket latency:** `" + latency + "ms`"
           )
-          .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • System Status" })
+          .setFooter({ text: "Zoya Bot • System Status" })
           .setTimestamp()
       ]
     });
@@ -1100,7 +1100,7 @@ client.on("messageCreate", async message => {
       const ext = (imagePart.inlineData.mimeType || "image/png").includes("jpeg") ? "jpg" : "png";
       await status.edit({
         embeds: [embed("<:green_check:1581300414131867779> Image created", "**Prompt:** " + prompt.slice(0, 900) + "\\n**Created for:** " + message.author.tag)],
-        files: [{ attachment: imageBuffer, name: "empyre-ai-image." + ext }]
+        files: [{ attachment: imageBuffer, name: "zoya-ai-image." + ext }]
       });
     } catch (error) {
       console.error("AI image generation failed:", error);
@@ -1196,7 +1196,7 @@ client.on("messageCreate", async message => {
       const role = message.mentions.roles.first();
       if (!role) return message.reply({ embeds: [ticketEmbed("Ticket setup", "Use `!ticket setup @SupportRole`. I will create a Tickets category if needed.")] });
       let category = message.guild.channels.cache.find(c => c.type === 4 && c.name.toLowerCase() === "tickets");
-      if (!category) category = await message.guild.channels.create({ name: "Tickets", type: 4, reason: "Eᴍᴘʏʀᴇ ticket system setup" });
+      if (!category) category = await message.guild.channels.create({ name: "Tickets", type: 4, reason: "Zoya ticket system setup" });
       ticketConfigs.set(message.guild.id, { categoryId: category.id, supportRoleId: role.id });
       saveTicketConfigs();
       return message.reply({ embeds: [ticketEmbed("<:green_check:1581300414131867779> Ticket system configured", "Category: " + category.name + "\nSupport team: " + role + "\nNow run `!ticket panel` in the channel where members should open tickets.")] });
@@ -1205,7 +1205,7 @@ client.on("messageCreate", async message => {
       if (!isAdmin) return message.reply({ embeds: [ticketEmbed("Permission denied", "Manage Server permission is required.")] });
       if (!config) return message.reply({ embeds: [ticketEmbed("Setup required", "First run `!ticket setup @SupportRole`.")] });
       const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("empyre_ticket_open:" + config.categoryId + ":" + config.supportRoleId).setLabel("Create Ticket").setStyle(ButtonStyle.Primary));
-      return message.channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Eᴍᴘʏʀᴇ SUPPORT TICKETS", "Need help? Press **Create Ticket** below to open a private channel.\n\n<:1stplace:1581299164925665381> Explain your issue clearly.\n<:ms_statusup:1581298354539733153> Our support team will respond as soon as possible.\n<:green_check:1581300414131867779> Only you and the support team can view your ticket.")], components: [row] });
+      return message.channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya SUPPORT TICKETS", "Need help? Press **Create Ticket** below to open a private channel.\n\n<:1stplace:1581299164925665381> Explain your issue clearly.\n<:ms_statusup:1581298354539733153> Our support team will respond as soon as possible.\n<:green_check:1581300414131867779> Only you and the support team can view your ticket.")], components: [row] });
     }
     if (!isTicket) return message.reply({ embeds: [ticketEmbed("Ticket commands", "`!ticket setup @SupportRole` — Configure (Admin)\n`!ticket panel` — Post panel (Admin)\nInside a ticket: `!ticket claim`, `!ticket close`, `!ticket reopen`, `!ticket add @member`, `!ticket remove @member`, `!ticket delete`.")] });
     const ownerId = message.channel.topic.split(":")[1];
@@ -1258,7 +1258,7 @@ client.on("messageCreate", async message => {
       try {
         player = player || client.lavalink.createPlayer({
           guildId: gid, voiceChannelId: voice.id, textChannelId: message.channel.id,
-          selfDeaf: true, selfMute: false, volume: musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME
+          selfDeaf: false, selfMute: false, volume: musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME
         });
         if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
         await player.connect();
@@ -1373,7 +1373,7 @@ client.once("ready", async () => {
     const commands = [
       new SlashCommandBuilder()
         .setName("help")
-        .setDescription("Show Eᴍᴘʏʀᴇ Bot commands and prefix guide")
+        .setDescription("Show Zoya Bot commands and prefix guide")
         .toJSON()
     ];
     await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
@@ -1447,7 +1447,7 @@ client.on("interactionCreate", async interaction => {
 
   const helpEmbed = new EmbedBuilder()
     .setColor(0x7C4DFF)
-    .setTitle("<a:article_gif:1581998449178714226> Eᴍᴘʏʀᴇ BOT / HELP MENU")
+    .setTitle("<a:article_gif:1581998449178714226> Zoya BOT / HELP MENU")
     .setDescription(
       "Use **/help** to open this menu. All other commands use the **!** prefix.\n\n" +
       "<:1stplace:1581299164925665381> **GENERAL**\n" +
@@ -1469,7 +1469,7 @@ client.on("interactionCreate", async interaction => {
       "`!music play <song / YouTube URL / Spotify URL>` — Play music\n`!music pause` / `!music resume` / `!music skip` / `!music stop`\n`!music queue` / `!music nowplaying` / `!music shuffle`\n`!music loop off|track|queue` / `!music volume 0-100`\n\n" +
       "<:vm_announce:1581298965343899698> [Support Server](https://discord.gg/GXZwVcZQ3c)"
     )
-    .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Only /help is a slash command" })
+    .setFooter({ text: "Zoya Bot • Only /help is a slash command" })
     .setTimestamp();
 
   await interaction.reply({ embeds: [helpEmbed], ephemeral: true });
