@@ -69,7 +69,7 @@ client.lavalink = new LavalinkManager({
   client: { id: process.env.CLIENT_ID || process.env.DISCORD_CLIENT_ID || "0", username: "ZOYA BOT" },
   autoSkip: true,
   playerOptions: {
-    defaultSearchPlatform: "spsearch",
+    defaultSearchPlatform: "ytsearch",
     onDisconnect: { autoReconnect: true, destroyPlayer: false },
     onEmptyQueue: { destroyAfterMs: 60000, destroyPlayer: true }
   },
@@ -1313,11 +1313,20 @@ client.on("messageCreate", async message => {
           // Spotify URLs are resolved by LavaSrc; other URLs go to Lavalink unchanged.
           result = await player.search({ query }, message.author);
         } else {
-          // Spotify-first search. YouTube is a fallback for nodes without LavaSrc.
-          result = await player.search({ query: "spsearch:" + searchText }, message.author);
-          if (!result?.tracks?.length && !isDirectUrl) {
-            console.warn("[MUSIC] Spotify search unavailable; trying YouTube fallback.");
-            result = await player.search({ query: "ytsearch:" + searchText }, message.author);
+          // Try Spotify first, but always fall back to YouTube if LavaSrc is missing or errors.
+          try {
+            result = await player.search({ query: "spsearch:" + searchText }, message.author);
+          } catch (spotifyError) {
+            console.warn("[MUSIC] Spotify search failed; trying YouTube:", spotifyError?.message || spotifyError);
+            result = null;
+          }
+          if (!result?.tracks?.length) {
+            try {
+              result = await player.search({ query: "ytsearch:" + searchText }, message.author);
+            } catch (youtubeError) {
+              console.error("[MUSIC] YouTube search failed:", youtubeError?.message || youtubeError);
+              throw youtubeError;
+            }
           }
         }
         if (!result?.tracks?.length) return message.reply({ embeds: [embed("Spotify unavailable", "No tracks found. Enable the LavaSrc plugin and Spotify source on the Lavalink server, then restart the node.")] });
