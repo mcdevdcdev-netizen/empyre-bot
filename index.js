@@ -1777,8 +1777,11 @@ client.on("interactionCreate", async interaction => {
   }
   if (command === "welcome") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
-    const action=interaction.options.getString("action",true); if(action==="on") welcomeChannels.set(guild.id,interaction.channelId); else welcomeChannels.delete(guild.id);
-    return interaction.reply({content:"Welcome messages "+(action==="on"?"enabled in this channel.":"disabled."),ephemeral:true});
+    const action = interaction.options.getString("action", true);
+    const cfg = welcomeSettings[guild.id] || { channelId: interaction.channelId, enabled: false, title: "Welcome to {server}!", description: "Welcome {user}! You are member **#{count}**.", image: "" };
+    if (action === "on") { cfg.enabled = true; if (!cfg.channelId) cfg.channelId = interaction.channelId; } else cfg.enabled = false;
+    welcomeSettings[guild.id] = cfg; saveWelcomeSettings();
+    return interaction.reply({content:"Welcome messages "+(action==="on"?"enabled in <#"+cfg.channelId+">.":"disabled."),ephemeral:true});
   }
   if (command === "logs") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
