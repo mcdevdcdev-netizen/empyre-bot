@@ -1401,6 +1401,34 @@ client.on("messageCreate", async message => {
     }
   }
 
+  if (["!warn","!kick","!ban","!timeout","!untimeout"].includes(command)) {
+    const action=command.slice(1),required=action==="ban"?PermissionsBitField.Flags.BanMembers:action==="kick"?PermissionsBitField.Flags.KickMembers:PermissionsBitField.Flags.ModerateMembers;
+    if(!message.member.permissions.has(required))return message.reply("You do not have permission for this action.");
+    const user=message.mentions.users.first();if(!user)return message.reply("Mention a member. Example: "+command+" @member reason");
+    const target=await message.guild.members.fetch(user.id).catch(()=>null);if(!target)return message.reply("Member not found.");
+    const me=message.guild.members.me||await message.guild.members.fetchMe();
+    if(target.id===message.guild.ownerId||target.id===message.author.id||target.id===client.user.id||target.roles.highest.position>=message.member.roles.highest.position&&message.guild.ownerId!==message.author.id||target.roles.highest.position>=me.roles.highest.position)return message.reply("Role hierarchy prevents this action.");
+    const reason=message.content.slice(command.length).replace(/<@!?\d+>/,"").trim()||"No reason provided";
+    try{
+      if(action==="warn"){const file=path.join(__dirname,"moderation-warnings.json");let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}data[message.guild.id]=data[message.guild.id]||{};data[message.guild.id][user.id]=data[message.guild.id][user.id]||[];data[message.guild.id][user.id].push({reason,moderator:message.author.id,at:Date.now()});fs.writeFileSync(file,JSON.stringify(data,null,2));await user.send("You received a warning in **"+message.guild.name+"**.\nReason: "+reason).catch(()=>{});sendLog(message.guild,"Member warned","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply("Warning issued to "+user.tag+".");}
+      if(action==="kick"){await target.kick(reason);sendLog(message.guild,"Member kicked","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply(user.tag+" was kicked.");}
+      if(action==="ban"){await target.ban({reason,deleteMessageSeconds:0});sendLog(message.guild,"Member banned","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply(user.tag+" was banned.");}
+      if(action==="timeout"){const minutes=Number(args[2]);if(!Number.isInteger(minutes)||minutes<1||minutes>40320)return message.reply("Usage: !timeout @member 1-40320 [reason]");await target.timeout(minutes*60000,reason);sendLog(message.guild,"Member timed out","**Member:** "+user.tag+"\n**Duration:** "+minutes+" minutes\n**Moderator:** "+message.author.tag);return message.reply(user.tag+" timed out for "+minutes+" minutes.");}
+      await target.timeout(null,"Timeout removed by "+message.author.tag);return message.reply("Timeout removed for "+user.tag+".");
+    }catch(error){console.error("[MODERATION]",error);return message.reply("Moderation failed: "+String(error.message||error).slice(0,300));}
+  }
+  if(command==="!lock"||command==="!unlock"){
+    if(!message.member.permissions.has(PermissionsBitField.Flags.ManageChannels))return message.reply("Manage Channels permission required.");
+    await message.channel.permissionOverwrites.edit(message.guild.roles.everyone.id,{SendMessages:command==="!lock"?false:null});
+    sendLog(message.guild,"Channel "+command.slice(1),"**Channel:** "+message.channel+"\n**Moderator:** "+message.author.tag);
+    return message.reply("Channel "+(command==="!lock"?"locked":"unlocked")+".");
+  }
+  if(command==="!slowmode"){
+    if(!message.member.permissions.has(PermissionsBitField.Flags.ManageChannels))return message.reply("Manage Channels permission required.");
+    const seconds=Number(args[1]);if(!Number.isInteger(seconds)||seconds<0||seconds>21600)return message.reply("Usage: !slowmode 0-21600");
+    await message.channel.setRateLimitPerUser(seconds,"Slowmode changed by "+message.author.tag);
+    return message.reply("Slowmode set to "+seconds+" seconds.");
+  }
   if (await handleGiveawayCommand(message, client)) return;
 
   try {
@@ -2478,6 +2506,14 @@ const commands = [
         .addSubcommandGroup(g => g.setName("stats").setDescription("Member invite statistics")
           .addSubcommand(sc => sc.setName("info").setDescription("Show invite usage for a member").addUserOption(o => o.setName("user").setDescription("Member to inspect").setRequired(true)))
           .addSubcommand(sc => sc.setName("leaderboard").setDescription("Show the invite usage leaderboard"))),
+      new SlashCommandBuilder().setName("warn").setDescription("Warn a server member").addUserOption(o=>o.setName("user").setDescription("Member to warn").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setMaxLength(500)),
+      new SlashCommandBuilder().setName("kick").setDescription("Kick a server member").addUserOption(o=>o.setName("user").setDescription("Member to kick").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setMaxLength(500)),
+      new SlashCommandBuilder().setName("ban").setDescription("Ban a server member").addUserOption(o=>o.setName("user").setDescription("Member to ban").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setMaxLength(500)),
+      new SlashCommandBuilder().setName("timeout").setDescription("Timeout a member").addUserOption(o=>o.setName("user").setDescription("Member to timeout").setRequired(true)).addIntegerOption(o=>o.setName("minutes").setDescription("Duration in minutes (1-40320)").setMinValue(1).setMaxValue(40320).setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setMaxLength(500)),
+      new SlashCommandBuilder().setName("untimeout").setDescription("Remove a member timeout").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true)),
+      new SlashCommandBuilder().setName("lock").setDescription("Lock this text channel"),
+      new SlashCommandBuilder().setName("unlock").setDescription("Unlock this text channel"),
+      new SlashCommandBuilder().setName("slowmode").setDescription("Set channel slowmode").addIntegerOption(o=>o.setName("seconds").setDescription("0-21600 seconds").setMinValue(0).setMaxValue(21600).setRequired(true)),
       new SlashCommandBuilder().setName("ticket").setDescription("Set up and manage private support tickets")
         .addSubcommand(sc => sc.setName("setup").setDescription("Configure ticket category and support role").addRoleOption(o => o.setName("role").setDescription("Support team role").setRequired(true)))
         .addSubcommand(sc => sc.setName("panel").setDescription("Post the ticket creation panel"))
@@ -2691,6 +2727,8 @@ client.on("interactionCreate", async interaction => {
         "**MODERATION & SECURITY**\n" +
         "`/automod action:on|off|status` — Configure Discord AutoMod\n" +
         "`/purge amount`, `!purge amount` — Delete recent messages\n" +
+        "`/warn`, `/kick`, `/ban`, `/timeout`, `/untimeout` and matching `!` commands — Member moderation\n" +
+        "`/lock`, `/unlock`, `/slowmode` and `!lock`, `!unlock`, `!slowmode` — Channel controls\n" +
         "`/antinuke`, `!antinuke` — Server-owner Anti-Nuke control\n" +
         "`/antinuke-notify`, `/antinuke-whitelist` — Configure alerts and trusted users\n\n" +
         "**MUSIC & VOICE**\n" +
@@ -3072,6 +3110,41 @@ client.on("interactionCreate", async interaction => {
     if(sub==="on"){if(!logChannels.has(guild.id))return interaction.reply({content:"Set a channel first with /logs channel.",ephemeral:true});logsEnabled.add(guild.id);logSettings[guild.id]={channelId:logChannels.get(guild.id),enabled:true};try{saveLogSettings();}catch(e){logsEnabled.delete(guild.id);return interaction.reply({content:"Could not save log settings.",ephemeral:true});}return interaction.reply({content:"Server logs enabled.",ephemeral:true});}
     if(sub==="off"){logsEnabled.delete(guild.id);logSettings[guild.id]={channelId:logChannels.get(guild.id)||null,enabled:false};try{saveLogSettings();}catch(e){console.error("[LOGS]",e);}return interaction.reply({content:"Server logs disabled.",ephemeral:true});}
     const ch=interaction.options.getChannel("channel",true);if(!ch.isTextBased())return interaction.reply({content:"Choose a text channel.",ephemeral:true});logChannels.set(guild.id,ch.id);logSettings[guild.id]={channelId:ch.id,enabled:logsEnabled.has(guild.id)};try{saveLogSettings();}catch(e){logChannels.delete(guild.id);return interaction.reply({content:"Could not save log channel.",ephemeral:true});}return interaction.reply({content:"Log channel saved: "+ch,ephemeral:true});
+  }
+  if (["warn","kick","ban","timeout","untimeout"].includes(command)) {
+    const required = command === "ban" ? PermissionsBitField.Flags.BanMembers : command === "kick" ? PermissionsBitField.Flags.KickMembers : command === "timeout" || command === "untimeout" ? PermissionsBitField.Flags.ModerateMembers : PermissionsBitField.Flags.ModerateMembers;
+    if (!member.permissions.has(required)) return interaction.reply({content:"You do not have permission for this action.",ephemeral:true});
+    const user=interaction.options.getUser("user",true), target=await guild.members.fetch(user.id).catch(()=>null);
+    if (!target) return interaction.reply({content:"That member is not in this server.",ephemeral:true});
+    const me=guild.members.me||await guild.members.fetchMe();
+    if (target.id===guild.ownerId||target.id===interaction.user.id||target.id===client.user.id||target.roles.highest.position>=member.roles.highest.position&&guild.ownerId!==interaction.user.id||target.roles.highest.position>=me.roles.highest.position) return interaction.reply({content:"Role hierarchy prevents this action.",ephemeral:true});
+    const reason=(interaction.options.getString("reason")||"No reason provided").slice(0,500)+" | Moderator: "+interaction.user.tag;
+    try {
+      if(command==="warn") {
+        const file=path.join(__dirname,"moderation-warnings.json");let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
+        data[guild.id]=data[guild.id]||{};data[guild.id][user.id]=data[guild.id][user.id]||[];data[guild.id][user.id].push({reason,moderator:interaction.user.id,at:Date.now()});fs.writeFileSync(file,JSON.stringify(data,null,2));
+        await user.send("You received a warning in **"+guild.name+"**.\nReason: "+reason).catch(()=>{});
+        sendLog(guild,"Member warned","**Member:** "+user.tag+"\n**Moderator:** "+interaction.user.tag+"\n**Reason:** "+reason);
+        return interaction.reply({embeds:[embed("<:green_check:1581300414131867779> Warning issued",user.tag+" was warned.")]});
+      }
+      if(command==="kick"){await target.kick(reason);sendLog(guild,"Member kicked","**Member:** "+user.tag+"\n**Moderator:** "+interaction.user.tag+"\n**Reason:** "+reason);return interaction.reply({embeds:[embed("Member kicked",user.tag+" was kicked.")]});}
+      if(command==="ban"){await target.ban({reason,deleteMessageSeconds:0});sendLog(guild,"Member banned","**Member:** "+user.tag+"\n**Moderator:** "+interaction.user.tag+"\n**Reason:** "+reason);return interaction.reply({embeds:[embed("Member banned",user.tag+" was banned.")]});}
+      if(command==="timeout"){const minutes=interaction.options.getInteger("minutes",true);await target.timeout(minutes*60000,reason);sendLog(guild,"Member timed out","**Member:** "+user.tag+"\n**Duration:** "+minutes+" minutes\n**Moderator:** "+interaction.user.tag+"\n**Reason:** "+reason);return interaction.reply({embeds:[embed("Timeout applied",user.tag+" was timed out for "+minutes+" minutes.")]});}
+      await target.timeout(null,"Timeout removed by "+interaction.user.tag);sendLog(guild,"Timeout removed","**Member:** "+user.tag+"\n**Moderator:** "+interaction.user.tag);return interaction.reply({embeds:[embed("Timeout removed",user.tag+" can speak again.")]});
+    } catch(error){console.error("[MODERATION]",error);return interaction.reply({content:"Moderation action failed: "+String(error.message||error).slice(0,300),ephemeral:true});}
+  }
+  if(command==="lock"||command==="unlock") {
+    if(!member.permissions.has(PermissionsBitField.Flags.ManageChannels))return interaction.reply({content:"Manage Channels permission required.",ephemeral:true});
+    if(!interaction.channel?.permissionOverwrites)return interaction.reply({content:"This channel cannot be locked.",ephemeral:true});
+    await interaction.channel.permissionOverwrites.edit(guild.roles.everyone.id,{SendMessages:command==="lock"?false:null});
+    sendLog(guild,"Channel "+command+"ed","**Channel:** "+interaction.channel+"\n**Moderator:** "+interaction.user.tag);
+    return interaction.reply({embeds:[embed(command==="lock"?"Channel locked":"Channel unlocked",interaction.channel+" has been "+(command==="lock"?"locked":"unlocked")+".")]});
+  }
+  if(command==="slowmode") {
+    if(!member.permissions.has(PermissionsBitField.Flags.ManageChannels))return interaction.reply({content:"Manage Channels permission required.",ephemeral:true});
+    const seconds=interaction.options.getInteger("seconds",true);
+    await interaction.channel.setRateLimitPerUser(seconds,"Slowmode changed by "+interaction.user.tag);
+    return interaction.reply({embeds:[embed("Slowmode updated","Slowmode is now **"+seconds+" seconds** in "+interaction.channel+".")]});
   }
   if (command === "purge") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageMessages)) return interaction.reply({content:"Manage Messages permission required.",ephemeral:true});
