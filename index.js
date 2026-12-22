@@ -1933,7 +1933,18 @@ const commands = [
       new SlashCommandBuilder().setName("antinuke-whitelist").setDescription("Manage Anti-Nuke trusted users (Server Owner only)").addStringOption(o => o.setName("action").setDescription("Whitelist action").setRequired(true).addChoices({name:"add",value:"add"},{name:"remove",value:"remove"},{name:"list",value:"list"})).addUserOption(o => o.setName("user").setDescription("Trusted user").setRequired(false)),
       new SlashCommandBuilder().setName("afkvc").setDescription("Keep the bot in your current voice channel").addStringOption(o => o.setName("action").setDescription("Select action").setRequired(true).addChoices({name:"set",value:"set"},{name:"status",value:"status"},{name:"off",value:"off"})),
       new SlashCommandBuilder().setName("ai").setDescription("Enable or disable AI chat").addStringOption(o => o.setName("action").setDescription("Turn AI on or off").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"})),
-      new SlashCommandBuilder().setName("welcome").setDescription("Enable or disable welcome messages").addStringOption(o => o.setName("action").setDescription("Turn welcome on or off").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"})),
+      new SlashCommandBuilder().setName("welcome").setDescription("Customize the server welcome message")
+        .addSubcommand(sc => sc.setName("on").setDescription("Enable welcome messages"))
+        .addSubcommand(sc => sc.setName("off").setDescription("Disable welcome messages"))
+        .addSubcommand(sc => sc.setName("channel").setDescription("Choose the welcome channel").addChannelOption(o => o.setName("channel").setDescription("Welcome text channel").setRequired(true)))
+        .addSubcommand(sc => sc.setName("title").setDescription("Set welcome embed title").addStringOption(o => o.setName("text").setDescription("New welcome title").setRequired(true).setMaxLength(256)))
+        .addSubcommand(sc => sc.setName("description").setDescription("Set welcome message text").addStringOption(o => o.setName("text").setDescription("New welcome description").setRequired(true).setMaxLength(4000)))
+        .addSubcommand(sc => sc.setName("image").setDescription("Set or remove welcome banner").addStringOption(o => o.setName("url").setDescription("Direct image URL; leave empty to remove").setRequired(false)))
+        .addSubcommand(sc => sc.setName("color").setDescription("Set embed colour").addStringOption(o => o.setName("hex").setDescription("Six-digit hex colour, e.g. #7C4DFF").setRequired(true)))
+        .addSubcommand(sc => sc.setName("footer").setDescription("Set welcome embed footer").addStringOption(o => o.setName("text").setDescription("Footer text").setRequired(true).setMaxLength(2048)))
+        .addSubcommand(sc => sc.setName("avatar").setDescription("Show or hide the joining member avatar").addBooleanOption(o => o.setName("enabled").setDescription("Show member avatar").setRequired(true)))
+        .addSubcommand(sc => sc.setName("preview").setDescription("Preview the welcome embed"))
+        .addSubcommand(sc => sc.setName("reset").setDescription("Restore luxury welcome defaults")),
       new SlashCommandBuilder().setName("logs").setDescription("Configure server logs").addSubcommand(sc => sc.setName("on").setDescription("Enable logs")).addSubcommand(sc => sc.setName("off").setDescription("Disable logs")).addSubcommand(sc => sc.setName("channel").setDescription("Set log channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))),
       new SlashCommandBuilder().setName("purge").setDescription("Delete recent messages").addIntegerOption(o => o.setName("amount").setDescription("1 to 500").setMinValue(1).setMaxValue(500).setRequired(true)),
       new SlashCommandBuilder().setName("music").setDescription("Control music").addSubcommand(sc => sc.setName("play").setDescription("Play a song or URL").addStringOption(o => o.setName("query").setDescription("Song or URL").setRequired(true))).addSubcommand(sc => sc.setName("pause").setDescription("Pause")).addSubcommand(sc => sc.setName("resume").setDescription("Resume")).addSubcommand(sc => sc.setName("skip").setDescription("Skip")).addSubcommand(sc => sc.setName("stop").setDescription("Stop and clear queue")).addSubcommand(sc => sc.setName("queue").setDescription("Show queue")).addSubcommand(sc => sc.setName("nowplaying").setDescription("Show current track")).addSubcommand(sc => sc.setName("shuffle").setDescription("Shuffle queue")).addSubcommand(sc => sc.setName("loop").setDescription("Set loop mode").addStringOption(o => o.setName("mode").setDescription("off, track, or queue").setRequired(true).addChoices({name:"off",value:"off"},{name:"track",value:"track"},{name:"queue",value:"queue"}))).addSubcommand(sc => sc.setName("volume").setDescription("Set volume").addIntegerOption(o => o.setName("level").setDescription("0 to 100").setMinValue(0).setMaxValue(100).setRequired(true)))
@@ -2235,11 +2246,48 @@ client.on("interactionCreate", async interaction => {
   }
   if (command === "welcome") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
-    const action = interaction.options.getString("action", true);
-    const cfg = welcomeSettings[guild.id] || { channelId: interaction.channelId, enabled: false, title: "Welcome to {server}!", description: "Welcome {user}! You are member **#{count}**.", image: "" };
-    if (action === "on") { cfg.enabled = true; if (!cfg.channelId) cfg.channelId = interaction.channelId; } else cfg.enabled = false;
-    welcomeSettings[guild.id] = cfg; saveWelcomeSettings();
-    return interaction.reply({content:"Welcome messages "+(action==="on"?"enabled in <#"+cfg.channelId+">.":"disabled."),ephemeral:true});
+    const sub = interaction.options.getSubcommand();
+    const cfg = welcomeSettings[guild.id] || { channelId: interaction.channelId, enabled: false, title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "{server}", avatar: true };
+    if (sub === "on") {
+      if (!cfg.channelId) cfg.channelId = interaction.channelId;
+      cfg.enabled = true;
+    } else if (sub === "off") {
+      cfg.enabled = false;
+    } else if (sub === "channel") {
+      const ch = interaction.options.getChannel("channel", true);
+      if (!ch.isTextBased() || !ch.isSendable()) return interaction.reply({content:"Choose a sendable text channel.",ephemeral:true});
+      cfg.channelId = ch.id;
+    } else if (sub === "title") {
+      cfg.title = interaction.options.getString("text", true);
+    } else if (sub === "description") {
+      cfg.description = interaction.options.getString("text", true);
+    } else if (sub === "image") {
+      const url = interaction.options.getString("url") || "";
+      if (url && !/^https?:\\/\\//i.test(url)) return interaction.reply({content:"Use a direct image URL beginning with https:// or http://.",ephemeral:true});
+      cfg.image = url;
+    } else if (sub === "color") {
+      const hex = interaction.options.getString("hex", true).replace(/^#/, "");
+      if (!/^[0-9a-f]{6}$/i.test(hex)) return interaction.reply({content:"Use a six-digit hex colour, e.g. #7C4DFF.",ephemeral:true});
+      cfg.color = hex;
+    } else if (sub === "footer") {
+      cfg.footer = interaction.options.getString("text", true);
+    } else if (sub === "avatar") {
+      cfg.avatar = interaction.options.getBoolean("enabled", true);
+    } else if (sub === "reset") {
+      Object.assign(cfg, { title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "{server}", avatar: true });
+    } else if (sub === "preview") {
+      return interaction.reply({embeds:[getWelcomeEmbed(member)],ephemeral:true});
+    }
+    welcomeSettings[guild.id] = cfg;
+    saveWelcomeSettings();
+    let message = "Welcome settings saved.";
+    if (sub === "on") message = "Welcome messages enabled in <#" + cfg.channelId + ">.";
+    else if (sub === "off") message = "Welcome messages disabled.";
+    else if (sub === "channel") message = "Welcome channel saved: <#" + cfg.channelId + ">.";
+    else if (sub === "image") message = cfg.image ? "Welcome banner image saved." : "Welcome banner image removed.";
+    else if (sub === "avatar") message = "Member avatar " + (cfg.avatar ? "enabled." : "disabled.");
+    else if (sub === "reset") message = "Luxury welcome defaults restored.";
+    return interaction.reply({content:message,ephemeral:true});
   }
   if (command === "logs") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
