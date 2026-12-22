@@ -882,6 +882,24 @@ client.on("messageCreate", async message => {
       });
     }, 5000);
   }
+  if (command === "!automod") {
+    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply({ content: "You need **Manage Server** permission to manage AutoMod." });
+    const action = (args[1] || "status").toLowerCase();
+    try {
+      if (action === "status") {
+        const rules = await message.guild.autoModerationRules.fetch();
+        const active = rules.filter(rule => rule.name.startsWith("Zoya AutoMod") && rule.enabled).size;
+        return message.reply({ content: "Zoya AutoMod: **" + (active ? "ON (" + active + " rules)" : "OFF") + "**. Use `!automod on` or `!automod off`." });
+      }
+      if (action !== "on" && action !== "off") return message.reply("Usage: `!automod on|off|status`");
+      const result = await setZoyaAutoMod(message.guild, action === "on");
+      return message.reply({ content: result });
+    } catch (error) {
+      console.error("[AUTO MOD] Prefix setup failed:", error);
+      return message.reply({ content: "AutoMod setup failed: " + String(error.message || error).slice(0, 500) });
+    }
+  }
+
   if (command === "!premium") {
     if (args[1]?.toLowerCase() !== "access") return message.reply({ embeds: [embed("Zoya Premium", "Premium access is managed by the bot owner.\n\n**Support Server:** " + SUPPORT_SERVER_URL + "\n**Server Premium Status:** " + (isPremiumGuild(message.guild.id) ? "ACTIVE" : "NOT ACTIVE"))] });
     if (message.author.id !== BOT_OWNER_ID) return message.reply({ embeds: [embed("Owner only", "Only the Zoya Bot owner can grant premium access.")] });
@@ -1730,7 +1748,33 @@ client.on("messageCreate", async message => {
 client.once("ready", async () => {
   try {
     const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
-    const commands = [
+    async function setZoyaAutoMod(guild, enabled) {
+  const me = guild.members.me || await guild.members.fetchMe();
+  if (!me.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
+    throw new Error("I need the Manage Server permission to configure Discord AutoMod.");
+  }
+  const rules = await guild.autoModerationRules.fetch();
+  const owned = rules.filter(rule => rule.name.startsWith("Zoya AutoMod"));
+  if (!enabled) {
+    for (const rule of owned.values()) await rule.delete("Zoya AutoMod disabled by administrator");
+    return "Zoya AutoMod is OFF. Its managed rules were removed.";
+  }
+  const definitions = [
+    { name: "Zoya AutoMod • Spam", triggerType: 3, actions: [{ type: 1, metadata: { customMessage: "Please avoid spam." } }] },
+    { name: "Zoya AutoMod • Mention Spam", triggerType: 5, triggerMetadata: { mentionTotalLimit: 5, mentionRaidProtectionEnabled: true }, actions: [{ type: 1, metadata: { customMessage: "Too many mentions in one message." } }] },
+    { name: "Zoya AutoMod • Scam Keywords", triggerType: 1, triggerMetadata: { keywordFilter: ["free nitro", "discord gift", "steam gift card"] }, actions: [{ type: 1, metadata: { customMessage: "This message matched a scam-related keyword filter." } }] }
+  ];
+  for (const definition of definitions) {
+    const existing = owned.find(rule => rule.name === definition.name);
+    const payload = { ...definition, eventType: 1, enabled: true, exemptRoles: [], exemptChannels: [] };
+    if (existing) await existing.edit(payload);
+    else await guild.autoModerationRules.create(payload, "Zoya AutoMod setup");
+  }
+  return "Zoya AutoMod is ON. Discord native spam, mention-spam, and scam-keyword rules are enabled.";
+}
+
+const commands = [
+      new SlashCommandBuilder().setName("automod").setDescription("Configure Discord AutoMod").addStringOption(o => o.setName("action").setDescription("on, off, or status").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})),
       new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
       new SlashCommandBuilder().setName("premium").setDescription("View Zoya Premium and support server").addSubcommand(sc => sc.setName("bot").setDescription("Show the Zoya support server link")).addSubcommand(sc => sc.setName("access").setDescription("Grant premium access to a server (bot owner only)").addStringOption(o => o.setName("server_id").setDescription("Discord server ID").setRequired(true))),
       new SlashCommandBuilder().setName("ping").setDescription("Check bot latency"),
@@ -1832,6 +1876,22 @@ client.on("interactionCreate", async interaction => {
 
   if (!interaction.isChatInputCommand()) return;
   const guild = interaction.guild, member = interaction.member, command = interaction.commandName;
+  if (command === "automod") {
+    if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "You need **Manage Server** permission to manage AutoMod.", ephemeral: true });
+    const action = interaction.options.getString("action");
+    try {
+      if (action === "status") {
+        const rules = await guild.autoModerationRules.fetch();
+        const active = rules.filter(rule => rule.name.startsWith("Zoya AutoMod") && rule.enabled).size;
+        return interaction.reply({ content: "Zoya AutoMod: **" + (active ? "ON (" + active + " rules)" : "OFF") + "**" });
+      }
+      const result = await setZoyaAutoMod(guild, action === "on");
+      return interaction.reply({ content: result });
+    } catch (error) {
+      console.error("[AUTO MOD] Slash setup failed:", error);
+      return interaction.reply({ content: "AutoMod setup failed: " + String(error.message || error).slice(0, 500), ephemeral: true });
+    }
+  }
   if (command === "help") {
     const e = zoyaEmbed(new EmbedBuilder())
       .setColor(0x7C4DFF)
