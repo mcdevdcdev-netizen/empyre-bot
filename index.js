@@ -905,12 +905,12 @@ client.on("messageCreate", async message => {
       .setColor(0x7C4DFF)
       .setTitle("<:bookandquil:1582827105513771142> Zoya Bot • Bot Guidelines")
       .setDescription(
-        "**Guidelines for using Zoya Bot:**\\n\\n" +
-        "<:ms_tick:1581299667256484012> **1. Use commands correctly** — Follow the command format shown in `!help`.\\n" +
-        "<:blocky_danger:1582827150749466904> **2. Don't abuse commands** — Avoid command spam or repeatedly triggering features.\\n" +
-        "<:discord:1581994416183181372> **3. Respect bot limits** — Follow cooldowns and usage restrictions.\\n" +
-        "<a:config:1581298831260254241> **4. Respect permissions** — Use admin and moderation commands only when authorized.\\n" +
-        "<:1stplace:1581299164925665381> **5. Keep requests appropriate** — Do not use the bot for harmful or abusive activity.\\n" +
+        "**Guidelines for using Zoya Bot:**\n\n" +
+        "<:ms_tick:1581299667256484012> **1. Use commands correctly** — Follow the command format shown in `!help`.\n" +
+        "<:blocky_danger:1582827150749466904> **2. Don't abuse commands** — Avoid command spam or repeatedly triggering features.\n" +
+        "<:discord:1581994416183181372> **3. Respect bot limits** — Follow cooldowns and usage restrictions.\n" +
+        "<a:config:1581298831260254241> **4. Respect permissions** — Use admin and moderation commands only when authorized.\n" +
+        "<:1stplace:1581299164925665381> **5. Keep requests appropriate** — Do not use the bot for harmful or abusive activity.\n" +
         "<:question:1582792900620845127> **6. Need help?** — Check `!help` or contact server staff."
       )
       .setFooter({ text: "Zoya Bot • Bot usage guidelines" })
@@ -1951,12 +1951,12 @@ client.on("interactionCreate", async interaction => {
       .setColor(0x7C4DFF)
       .setTitle("<:bookandquil:1582827105513771142> Zoya Bot • Bot Guidelines")
       .setDescription(
-        "**Guidelines for using Zoya Bot:**\\n\\n" +
-        "<:ms_tick:1581299667256484012> **1. Use commands correctly** — Follow the command format shown in `!help`.\\n" +
-        "<:blocky_danger:1582827150749466904> **2. Don't abuse commands** — Avoid command spam or repeatedly triggering features.\\n" +
-        "<:discord:1581994416183181372> **3. Respect bot limits** — Follow cooldowns and usage restrictions.\\n" +
-        "<a:config:1581298831260254241> **4. Respect permissions** — Use admin and moderation commands only when authorized.\\n" +
-        "<:1stplace:1581299164925665381> **5. Keep requests appropriate** — Do not use the bot for harmful or abusive activity.\\n" +
+        "**Guidelines for using Zoya Bot:**\n\n" +
+        "<:ms_tick:1581299667256484012> **1. Use commands correctly** — Follow the command format shown in `!help`.\n" +
+        "<:blocky_danger:1582827150749466904> **2. Don't abuse commands** — Avoid command spam or repeatedly triggering features.\n" +
+        "<:discord:1581994416183181372> **3. Respect bot limits** — Follow cooldowns and usage restrictions.\n" +
+        "<a:config:1581298831260254241> **4. Respect permissions** — Use admin and moderation commands only when authorized.\n" +
+        "<:1stplace:1581299164925665381> **5. Keep requests appropriate** — Do not use the bot for harmful or abusive activity.\n" +
         "<:question:1582792900620845127> **6. Need help?** — Check `!help` or contact server staff."
       )
       .setFooter({ text: "Zoya Bot • Bot usage guidelines" })
