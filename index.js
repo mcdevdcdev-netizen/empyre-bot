@@ -1307,7 +1307,7 @@ client.on("messageCreate", async message => {
         if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
         await player.connect();
         const isSpotifySearch = query.toLowerCase().startsWith("spotify ");
-        const isDirectUrl = /^https?:\\/\\//i.test(query);
+        const isDirectUrl = query.startsWith("http://") || query.startsWith("https://");
         let result;
         if (isDirectUrl) {
           result = await player.search({ query }, message.author);
