@@ -93,18 +93,22 @@ client.lavalink.on("trackError", async (player, failedTrack, payload) => {
   if (title && !musicFallbackGuilds.has(player.guildId)) {
     musicFallbackGuilds.add(player.guildId);
     const searchText = (author + " " + title).trim();
-    for (const source of ["scsearch:", "ytsearch:"]) {
-      try {
-        const fallback = await player.search({ query: source + searchText }, failedTrack?.requester || null);
-        const fallbackTrack = fallback?.tracks?.find(item => item?.info?.identifier !== failedTrack?.info?.identifier);
-        if (!fallbackTrack) continue;
+    // Do not retry YouTube after a YouTube login/bot-check failure.
+    // SoundCloud is the only alternate source attempted here.
+    try {
+      const fallback = await player.search({ query: "scsearch:" + searchText }, failedTrack?.requester || null);
+      const fallbackTrack = fallback?.tracks?.find(item =>
+        item?.info?.identifier !== failedTrack?.info?.identifier &&
+        String(item?.info?.sourceName || "").toLowerCase() === "soundcloud"
+      );
+      if (fallbackTrack) {
         await player.queue.add(fallbackTrack);
         await player.play();
-        if (channel) await channel.send({ embeds: [embed("<:green_check:1581300414131867779> Playback fallback", "Trying **" + fallbackTrack.info.title + "** from an alternate music source.")] }).catch(() => {});
+        if (channel) await channel.send({ embeds: [embed("Trying alternate source", "Trying **" + fallbackTrack.info.title + "** from SoundCloud.")] }).catch(() => {});
         return;
-      } catch (fallbackError) {
-        console.warn("[MUSIC] Fallback " + source + " failed:", fallbackError?.message || fallbackError);
       }
+    } catch (fallbackError) {
+      console.warn("[MUSIC] SoundCloud fallback failed:", fallbackError?.message || fallbackError);
     }
   }
   if (channel) channel.send({ embeds: [embed("Music playback failed", "The selected provider blocked this track. Try another song or use a Spotify link only after the Spotify app owner meets Spotify's Premium API requirement.")] }).catch(() => {});
@@ -1374,7 +1378,9 @@ client.on("messageCreate", async message => {
         await player.queue.add(selectedTrack);
         if (wasIdle) await player.play();
         const queuedCount = Array.isArray(player.queue.tracks) ? player.queue.tracks.length : 0;
-        return message.reply({ embeds: [embed(wasIdle ? "<:green_check:1581300414131867779> Now Playing" : "<:green_check:1581300414131867779> Added to Queue", "**" + selectedTrack.info.title + "**" + (wasIdle ? "\\nPlayback starting now." : "\\nPosition: **" + (queuedCount + 1) + "**"))] });
+        // The actual Now Playing notice is sent only by Lavalink's trackStart event.
+        // A successful search/queue operation does not prove that audio has started.
+        return message.reply({ embeds: [embed(wasIdle ? "Track requested" : "<:green_check:1581300414131867779> Added to Queue", "**" + selectedTrack.info.title + "**" + (wasIdle ? "\\nWaiting for the audio source to start..." : "\\nPosition: **" + (queuedCount + 1) + "**"))] });
       } catch (error) {
         console.error("[LAVALINK MUSIC]", error);
         return message.reply({ embeds: [embed("Music error", error.message || "Could not load this track. Check Lavalink and voice permissions.")] });
