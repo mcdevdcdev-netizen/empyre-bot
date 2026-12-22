@@ -267,6 +267,38 @@ const logChannels = new Map(Object.entries(logSettings).filter(([, v]) => v && v
 const logsEnabled = new Set(Object.entries(logSettings).filter(([, v]) => v && v.enabled === true).map(([id]) => id));
 const cooldowns = new Map();
 const imageCooldowns = new Map();
+async function generateZoyaImage(prompt) {
+  const encoded = encodeURIComponent(prompt);
+  const apiKey = process.env.POLLINATIONS_API_KEY;
+  const model = process.env.POLLINATIONS_IMAGE_MODEL || "black-forest-labs/flux.1-schnell";
+  const endpoint = apiKey
+    ? "https://gen.pollinations.ai/image/" + encoded + "?model=" + encodeURIComponent(model) + "&width=1024&height=1024"
+    : "https://image.pollinations.ai/prompt/" + encoded + "?width=1024&height=1024&nologo=true&safe=true";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 120000);
+  try {
+    const response = await fetch(endpoint, {
+      headers: apiKey ? { Authorization: "Bearer " + apiKey, Accept: "image/*" } : { Accept: "image/*" },
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      const detail = (await response.text().catch(() => "")).slice(0, 350);
+      if (response.status === 401 || response.status === 403) throw new Error("Image provider rejected its API key. Check POLLINATIONS_API_KEY in Railway.");
+      if (response.status === 429) throw new Error("Image provider rate limit reached. Please wait before generating another image.");
+      throw new Error("Image provider error (" + response.status + "). " + detail);
+    }
+    const mime = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+    if (!mime.startsWith("image/")) throw new Error("Image provider returned an invalid response instead of an image.");
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!buffer.length) throw new Error("Image provider returned an empty image.");
+    if (buffer.length > 7.5 * 1024 * 1024) throw new Error("Generated image is too large for Discord (limit 7.5 MB).");
+    const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+    return { buffer, ext, model: apiKey ? model : "Pollinations free fallback" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const musicQueues = new Map();
 const musicPlayers = new Map();
 const musicVolumes = new Map();
@@ -1645,37 +1677,26 @@ client.on("messageCreate", async message => {
     });
   }
 
-  if (command === "!make" && (args[1] || "").toLowerCase() === "images") {
-    const prompt = message.content.trim().replace(/^!make\\s+images\\s*/i, "").trim();
-    if (!prompt) return message.reply({ embeds: [embed("<:amethyst:1581300245575372811> AI Image Generator", "Use `!make images Naruto` or `!make images a samurai under a red moon`.")] });
+  if (command === "!make") {
+    const prompt = message.content.trim().replace(/^!make(?:\\s+images)?\\s*/i, "").trim();
+    if (!prompt) return message.reply({ embeds: [embed("<:amethyst:1581300245575372811> Zoya AI Image Studio", "Use `!make Naruto` or `!make images a cinematic Minecraft village at sunset`.")] });
     if (prompt.length > 1500) return message.reply({ embeds: [embed("Prompt too long", "Keep your image description under 1,500 characters.")] });
-    if (!process.env.GEMINI_API_KEY) return message.reply({ embeds: [embed("Image generator unavailable", "The bot owner needs to add GEMINI_API_KEY in Railway Variables.")] });
     const lastImage = imageCooldowns.get(message.author.id) || 0;
-    const waitMs = 60000 - (Date.now() - lastImage);
+    const waitMs = 45000 - (Date.now() - lastImage);
     if (waitMs > 0) return message.reply({ embeds: [embed("Please wait", "You can generate another image in **" + Math.ceil(waitMs / 1000) + " seconds**.")] });
     imageCooldowns.set(message.author.id, Date.now());
-    const status = await message.reply({ embeds: [embed("<a:config:1581298831260254241> Creating your image...", "Requested by " + message.author + "\\n**Prompt:** " + prompt.slice(0, 900) + "\\n\\nPlease wait while Gemini creates it.")] });
+    const status = await message.reply({ embeds: [embed("<a:config:1581298831260254241> Creating your image...", "Requested by " + message.author + "\\n**Prompt:** " + prompt.slice(0, 900) + "\\n\\nUsing the Zoya Image Studio. This may take a little while.")] });
     try {
       await message.channel.sendTyping();
-      const result = await ai.models.generateContent({
-        model: "gemini-2.5-flash-image",
-        contents: "Create one high-quality image based on this request: " + prompt,
-        config: { responseModalities: ["TEXT", "IMAGE"] }
-      });
-      const parts = result.candidates?.[0]?.content?.parts || [];
-      const imagePart = parts.find(part => part.inlineData?.data);
-      if (!imagePart) throw new Error(parts.find(part => part.text)?.text || "The image model returned no image. Try another prompt.");
-      const imageBuffer = Buffer.from(imagePart.inlineData.data, "base64");
-      if (imageBuffer.length > 7.5 * 1024 * 1024) throw new Error("The generated image is too large to upload to Discord.");
-      const ext = (imagePart.inlineData.mimeType || "image/png").includes("jpeg") ? "jpg" : "png";
+      const result = await generateZoyaImage(prompt);
       await status.edit({
-        embeds: [embed("<:green_check:1581300414131867779> Image created", "**Prompt:** " + prompt.slice(0, 900) + "\\n**Created for:** " + message.author.tag)],
-        files: [{ attachment: imageBuffer, name: "zoya-ai-image." + ext }]
+        embeds: [embed("<:green_check:1581300414131867779> Image created", "**Prompt:** " + prompt.slice(0, 900) + "\\n**Created for:** " + message.author.tag + "\\n**Engine:** " + result.model)],
+        files: [{ attachment: result.buffer, name: "zoya-ai-image." + result.ext }]
       });
     } catch (error) {
-      console.error("AI image generation failed:", error);
+      console.error("[AI IMAGE] Generation failed:", error);
       imageCooldowns.delete(message.author.id);
-      await status.edit({ embeds: [embed("<:red_x:1581997772964499490> Image generation failed", (error.message || "Unknown error").slice(0, 1500) + "\\n\\nTry again later or use a simpler prompt.")] }).catch(() => {});
+      await status.edit({ embeds: [embed("<:red_x:1581997772964499490> Image generation failed", (error.message || "Unknown error").slice(0, 1200) + "\\n\\nPlease try again later.")] }).catch(() => {});
     }
     return;
   }
@@ -2136,6 +2157,7 @@ const commands = [
       new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
       new SlashCommandBuilder().setName("premium").setDescription("View Zoya Premium and support server").addSubcommand(sc => sc.setName("bot").setDescription("Show the Zoya support server link")).addSubcommand(sc => sc.setName("access").setDescription("Grant premium access to a server (bot owner only)").addStringOption(o => o.setName("server_id").setDescription("Discord server ID").setRequired(true))),
       new SlashCommandBuilder().setName("ping").setDescription("Check bot latency"),
+      new SlashCommandBuilder().setName("make").setDescription("Generate an AI image with Zoya Image Studio").addStringOption(o => o.setName("prompt").setDescription("Describe the image you want").setRequired(true).setMaxLength(1500)),
       new SlashCommandBuilder().setName("status").setDescription("Configure the auto-restoring live status message").addSubcommand(sc => sc.setName("channel").setDescription("Choose status channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))).addSubcommand(sc => sc.setName("on").setDescription("Enable live status")).addSubcommand(sc => sc.setName("off").setDescription("Disable live status")),
       new SlashCommandBuilder().setName("autorole").setDescription("Configure automatic role for new members").addSubcommand(sc => sc.setName("set").setDescription("Set auto-role").addRoleOption(o => o.setName("role").setDescription("Role to assign").setRequired(true))).addSubcommand(sc => sc.setName("off").setDescription("Disable auto-role")).addSubcommand(sc => sc.setName("status").setDescription("Show current auto-role")),
       new SlashCommandBuilder().setName("roleall").setDescription("Give a role to all eligible members (Admin)").addRoleOption(o => o.setName("role").setDescription("Role to assign").setRequired(true)),
@@ -2383,6 +2405,23 @@ client.on("interactionCreate", async interaction => {
   }
   if (!guild) return interaction.reply({content:"Use this command in a server.",ephemeral:true});
   if (command === "ping") return interaction.reply({embeds:[zoyaEmbed(new EmbedBuilder()).setColor(0x5865F2).setTitle("Zoya Bot • Pong!").setDescription("WebSocket latency: "+client.ws.ping+"ms")]});
+  if (command === "make") {
+    const prompt = interaction.options.getString("prompt", true).trim();
+    const lastImage = imageCooldowns.get(interaction.user.id) || 0;
+    const waitMs = 45000 - (Date.now() - lastImage);
+    if (waitMs > 0) return interaction.reply({ embeds: [embed("Please wait", "You can generate another image in **" + Math.ceil(waitMs / 1000) + " seconds**.")], ephemeral: true });
+    imageCooldowns.set(interaction.user.id, Date.now());
+    await interaction.deferReply();
+    try {
+      const result = await generateZoyaImage(prompt);
+      return interaction.editReply({ embeds: [embed("<:green_check:1581300414131867779> Image created", "**Prompt:** " + prompt.slice(0, 900) + "\\n**Created for:** " + interaction.user.tag + "\\n**Engine:** " + result.model)], files: [{ attachment: result.buffer, name: "zoya-ai-image." + result.ext }] });
+    } catch (error) {
+      console.error("[AI IMAGE] Slash generation failed:", error);
+      imageCooldowns.delete(interaction.user.id);
+      return interaction.editReply({ embeds: [embed("<:red_x:1581997772964499490> Image generation failed", (error.message || "Unknown error").slice(0, 1200))] });
+    }
+  }
+
   if (command === "ai") {
     if (!member.permissions.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({content:"Administrator permission required.",ephemeral:true});
     const action=interaction.options.getString("action",true); if(action==="on") aiEnabled.add(guild.id); else aiEnabled.delete(guild.id);
