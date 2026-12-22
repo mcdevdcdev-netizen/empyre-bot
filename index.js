@@ -1320,7 +1320,7 @@ client.on("messageCreate", async message => {
           }
           // Spotify URLs can resolve to metadata-only tracks. Always try
           // playable providers using the Spotify oEmbed title before queueing.
-          if (/open\\.spotify\\.com\\/(track|album|playlist)/i.test(query)) {
+          if (/open\.spotify\.com\/(track|album|playlist)/i.test(query)) {
             const directSpotifyResult = result;
             let playableSpotifyResult = null;
             try {
