@@ -844,19 +844,22 @@ client.on("messageCreate", async message => {
     if (typeof payload === "string") return originalMessageReply({ embeds: [embed("<a:config:1581298831260254241> Zoya Bot", payload)] });
     if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
       const { content, ...rest } = payload;
-      return originalMessageReply({ ...rest, embeds: [embed("<a:config:1581298831264241> Zoya Bot", content)] });
+      return originalMessageReply({ ...rest, embeds: [embed("<a:config:1581298831260254241> Zoya Bot", content)] });
     }
     return originalMessageReply(payload);
   };
-  const originalChannelSend = message.channel.send.bind(message.channel);
-  message.channel.send = payload => {
-    if (typeof payload === "string") return originalChannelSend({ embeds: [embed("<a:config:1581298831264241> Zoya Bot", payload)] });
-    if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
-      const { content, ...rest } = payload;
-      return originalChannelSend({ ...rest, embeds: [embed("<a:config:1581298831264241> Zoya Bot", content)] });
-    }
-    return originalChannelSend(payload);
-  };
+  if (!message.channel.__zoyaEmbedSendWrapped) {
+    const originalChannelSend = message.channel.send.bind(message.channel);
+    message.channel.send = payload => {
+      if (typeof payload === "string") return originalChannelSend({ embeds: [embed("<a:config:1581298831260254241> Zoya Bot", payload)] });
+      if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
+        const { content, ...rest } = payload;
+        return originalChannelSend({ ...rest, embeds: [embed("<a:config:1581298831260254241> Zoya Bot", content)] });
+      }
+      return originalChannelSend(payload);
+    };
+    message.channel.__zoyaEmbedSendWrapped = true;
+  }
 
   const args = message.content.trim().split(/\s+/);
   const command = args[0].toLowerCase();
