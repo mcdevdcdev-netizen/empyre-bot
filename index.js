@@ -156,14 +156,28 @@ const ai = new GoogleGenAI({
 });
 
 const aiEnabled = new Set();
-const WELCOME_SETTINGS_FILE = path.join(__dirname, "welcome-settings.json");
+const WELCOME_DATA_DIR = process.env.WELCOME_DATA_DIR || "/data";
+try { fs.mkdirSync(WELCOME_DATA_DIR, { recursive: true }); } catch (_) {}
+const WELCOME_SETTINGS_FILE = path.join(WELCOME_DATA_DIR, "welcome-settings.json");
+const DEFAULT_WELCOME_IMAGE = "https://cdn.discordapp.com/attachments/1581320733483868190/1584947436936237148/IMG-20261218-WA0001.jpg?ex=6b2be0d3&is=6b2a8f53&hm=f3bb82b887d380a306af5c50a72c9250886c359d85ae6feaee221bb572645b64&";
+const DEFAULT_WELCOME_TITLE = "🏆 WELCOME TO THE ELITE COMMUNITY";
+const DEFAULT_WELCOME_DESCRIPTION = "Congratulations {user}! 🎊\n\nYou've officially become part of our family.\n\n💠 Respect everyone.\n💠 Follow the guidelines.\n💠 Be active and enjoy!\n\n**Stay awesome. Stay legendary.**";
 let welcomeSettings = {};
 try { welcomeSettings = JSON.parse(fs.readFileSync(WELCOME_SETTINGS_FILE, "utf8")); } catch (_) {}
-function saveWelcomeSettings() { fs.writeFileSync(WELCOME_SETTINGS_FILE, JSON.stringify(welcomeSettings, null, 2)); }
+function saveWelcomeSettings() {
+  fs.mkdirSync(WELCOME_DATA_DIR, { recursive: true });
+  fs.writeFileSync(WELCOME_SETTINGS_FILE, JSON.stringify(welcomeSettings, null, 2));
+}
 function getWelcomeEmbed(member) {
   const cfg = welcomeSettings[member.guild.id] || {};
-  const replace = value => String(value || "").replace(/\{user\}/gi, member.toString()).replace(/\{username\}/gi, member.user.username).replace(/\{server\}/gi, member.guild.name).replace(/\{count\}/gi, String(member.guild.memberCount));
-  const e = new EmbedBuilder().setColor(0x7C4DFF).setTitle(replace(cfg.title || "Welcome to {server}!")).setDescription(replace(cfg.description || "Welcome {user}! You are member **#{count}**.")).setThumbnail(member.user.displayAvatarURL({ extension: "png", size: 256 })).setFooter({ text: member.guild.name });
+  const replace = value => String(value ?? "").replace(/\{user\}/gi, member.toString()).replace(/\{username\}/gi, member.user.username).replace(/\{server\}/gi, member.guild.name).replace(/\{count\}/gi, String(member.guild.memberCount));
+  const colorText = String(cfg.color || "7C4DFF").replace(/^#/, "");
+  const color = /^[0-9a-f]{6}$/i.test(colorText) ? parseInt(colorText, 16) : 0x7C4DFF;
+  const e = new EmbedBuilder().setColor(color)
+    .setTitle(replace(cfg.title || DEFAULT_WELCOME_TITLE))
+    .setDescription(replace(cfg.description || DEFAULT_WELCOME_DESCRIPTION))
+    .setFooter({ text: replace(cfg.footer || "{server}") });
+  if (cfg.avatar !== false) e.setThumbnail(member.user.displayAvatarURL({ extension: "png", size: 256 }));
   if (cfg.image) e.setImage(cfg.image);
   return e;
 }
@@ -667,9 +681,12 @@ client.on("guildMemberAdd", async member => {
     ...(welcomeConfig || {}),
     channelId: channel.id,
     enabled: true,
-    title: welcomeConfig?.title || "Welcome to {server}!",
-    description: welcomeConfig?.description || "Welcome {user}! You are member **#{count}**.",
-    image: welcomeConfig?.image || ""
+    title: welcomeConfig?.title || DEFAULT_WELCOME_TITLE,
+    description: welcomeConfig?.description || DEFAULT_WELCOME_DESCRIPTION,
+    image: welcomeConfig?.image || DEFAULT_WELCOME_IMAGE,
+    color: welcomeConfig?.color || "7C4DFF",
+    footer: welcomeConfig?.footer || "{server}",
+    avatar: welcomeConfig?.avatar !== false
   };
   try { saveWelcomeSettings(); } catch (error) {
     console.error("[WELCOME] Could not persist settings:", error?.message || error);
@@ -1558,16 +1575,19 @@ client.on("messageCreate", async message => {
   if (command === "!welcome") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply("You need Manage Server permission.");
     const id = message.guild.id;
-    const cfg = welcomeSettings[id] || { channelId: message.channel.id, enabled: false, title: "Welcome to {server}!", description: "Welcome {user}! You are member **#{count}**.", image: "" };
+    const cfg = welcomeSettings[id] || { channelId: message.channel.id, enabled: false, title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "{server}", avatar: true };
     const sub = (args[1] || "").toLowerCase();
     if (sub === "on") { if (!cfg.channelId) cfg.channelId = message.channel.id; cfg.enabled = true; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome messages enabled in <#" + cfg.channelId + ">."); }
     if (sub === "off") { cfg.enabled = false; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome messages disabled."); }
     if (sub === "channel") { const channel = message.mentions.channels.first(); if (!channel || !channel.isTextBased() || !channel.isSendable()) return message.reply("Usage: `!welcome channel #channel`"); cfg.channelId = channel.id; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome channel saved: " + channel); }
     if (sub === "title" || sub === "desc" || sub === "description") { const value = message.content.trim().split(/\s+/).slice(2).join(" "); if (!value) return message.reply("Add text after `!welcome " + sub + "`."); if (sub === "title") cfg.title = value.slice(0, 256); else cfg.description = value.slice(0, 4000); welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome " + (sub === "title" ? "title" : "description") + " updated."); }
-    if (sub === "image") { const url = args[2] || ""; if (url && !/^https?:\/\//i.test(url)) return message.reply("Use a direct image URL beginning with https:// or http://."); cfg.image = url; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply(url ? "Welcome banner image saved." : "Welcome banner image removed."); }
+    if (sub === "image") { const url = args.slice(2).join(" ") || ""; if (url && !/^https?:\/\//i.test(url)) return message.reply("Use a direct image URL beginning with https:// or http://."); cfg.image = url; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply(url ? "Welcome banner image saved." : "Welcome banner image removed."); }
+    if (sub === "color" || sub === "colour") { const value = (args[2] || "").replace(/^#/, ""); if (!/^[0-9a-f]{6}$/i.test(value)) return message.reply("Use a 6-digit hex colour, e.g. `!welcome color #7C4DFF`."); cfg.color = value; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome embed colour updated."); }
+    if (sub === "footer") { const value = message.content.trim().split(/\s+/).slice(2).join(" "); if (!value) return message.reply("Add footer text after `!welcome footer`."); cfg.footer = value.slice(0, 2048); welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Welcome footer updated."); }
+    if (sub === "avatar") { const value = (args[2] || "").toLowerCase(); if (!["on", "off"].includes(value)) return message.reply("Use `!welcome avatar on` or `!welcome avatar off`."); cfg.avatar = value === "on"; welcomeSettings[id] = cfg; saveWelcomeSettings(); return message.reply("Member avatar " + (cfg.avatar ? "enabled." : "disabled.")); }
     if (sub === "preview") return message.reply({ embeds: [getWelcomeEmbed(message.member)] });
-    if (sub === "reset") { welcomeSettings[id] = { channelId: cfg.channelId, enabled: cfg.enabled, title: "Welcome to {server}!", description: "Welcome {user}! You are member **#{count}**.", image: "" }; saveWelcomeSettings(); return message.reply("Welcome text and image reset to defaults."); }
-    return message.reply("**Welcome setup**\n`!welcome channel #channel`\n`!welcome title Your title`\n`!welcome desc Your main description`\n`!welcome image https://image-url` (blank URL removes image)\n`!welcome preview`\n`!welcome on/off`\n`!welcome reset`\n\n**Placeholders:** `{user}`, `{username}`, `{server}`, `{count}`.");
+    if (sub === "reset") { welcomeSettings[id] = { channelId: cfg.channelId, enabled: cfg.enabled, title: DEFAULT_WELCOME_TITLE, description: DEFAULT_WELCOME_DESCRIPTION, image: DEFAULT_WELCOME_IMAGE, color: "7C4DFF", footer: "{server}", avatar: true }; saveWelcomeSettings(); return message.reply("Welcome settings reset to the luxury default."); }
+    return message.reply("**Welcome setup**\n`!welcome channel #channel`\n`!welcome title Your title`\n`!welcome desc Your main description`\n`!welcome image https://image-url`\n`!welcome color #7C4DFF`\n`!welcome footer Your footer`\n`!welcome avatar on/off`\n`!welcome preview`\n`!welcome on/off`\n`!welcome reset`\n\n**Placeholders:** `{user}`, `{username}`, `{server}`, `{count}`.");
   }
 
   if (command === "!logs") {
