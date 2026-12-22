@@ -185,7 +185,7 @@ const musicTextChannels = new Map();
 
 const afkChannels = new Map();
 const afkReconnects = new Set();
-const AFK_DATA_DIR = process.env.AFK_DATA_DIR || path.join(__dirname, "data");
+const AFK_DATA_DIR = process.env.AFK_DATA_DIR || "/data";
 const AFK_FILE = path.join(AFK_DATA_DIR, "afk-vc-settings.json");
 try {
   fs.mkdirSync(AFK_DATA_DIR, { recursive: true });
@@ -266,6 +266,40 @@ async function joinAfkVC(guild, channelId) {
     if (connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
     throw err;
   }
+}
+
+
+let afkWatchdogTimer = null;
+let afkWatchdogRunning = false;
+
+function startAfkVoiceWatchdog() {
+  if (afkWatchdogTimer) clearInterval(afkWatchdogTimer);
+  afkWatchdogTimer = setInterval(async () => {
+    if (afkWatchdogRunning || !client.isReady()) return;
+    afkWatchdogRunning = true;
+    try {
+      for (const [guildId, channelId] of afkChannels.entries()) {
+        const current = getVoiceConnection(guildId);
+        if (current && current.state.status === VoiceConnectionStatus.Ready &&
+            current.joinConfig.channelId === channelId) continue;
+        if (afkReconnects.has(guildId)) continue;
+        afkReconnects.add(guildId);
+        try {
+          const guild = client.guilds.cache.get(guildId) || await client.guilds.fetch(guildId);
+          await joinAfkVC(guild, channelId);
+          console.log("[AFK VC] Watchdog restored guild " + guildId);
+        } catch (error) {
+          console.error("[AFK VC] Watchdog reconnect failed for guild " + guildId + ":", error);
+        } finally {
+          afkReconnects.delete(guildId);
+        }
+      }
+    } finally {
+      afkWatchdogRunning = false;
+    }
+  }, 30000);
+  if (typeof afkWatchdogTimer.unref === "function") afkWatchdogTimer.unref();
+  console.log("[AFK VC] 30-second reconnect watchdog started.");
 }
 
 const musicStarting = new Set();
@@ -496,6 +530,7 @@ client.once("ready", async () => {
       console.error("[AFK VC] Could not restore guild " + guildId + ":", error);
     }
   }
+  startAfkVoiceWatchdog();
 });
 
 client.once("ready", async () => {
