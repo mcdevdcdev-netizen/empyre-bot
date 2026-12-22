@@ -1467,6 +1467,28 @@ client.on("messageCreate", async message => {
     }
   }
 
+  if (command === "!dm" || command === "!dmall") {
+    if (!message.member.permissions.has(PermissionsBitField.Flags.Administrator)) return message.reply({ embeds: [embed("Permission denied", "Administrator permission is required for DM commands.")] });
+    const text = command === "!dm" ? args.slice(2).join(" ").trim() : args.slice(1).join(" ").trim();
+    const targetUser = command === "!dm" ? message.mentions.users.first() : null;
+    if (command === "!dm" && (!targetUser || !text)) return message.reply({ embeds: [embed("DM usage", "Use `!dm @member your message`.")] });
+    if (command === "!dmall" && !text) return message.reply({ embeds: [embed("DM all usage", "Use `!dmall your announcement`.")] });
+    if (command === "!dm") {
+      try { await targetUser.send({ embeds: [embed("Message from " + message.guild.name, text)] }); return message.reply({ embeds: [embed("<:green_check:1581300414131867779> DM sent", "Your message was delivered to " + targetUser.tag + ".")] }); }
+      catch (_) { return message.reply({ embeds: [embed("DM not delivered", "That member may have DMs disabled or may have blocked the bot.")] }); }
+    }
+    const status = await message.reply({ embeds: [embed("DM broadcast started", "Sending your message to non-bot members. Members who block server DMs may not receive it.")] });
+    const members = await message.guild.members.fetch();
+    const targets = [...members.values()].filter(m => !m.user.bot && m.id !== client.user.id);
+    let sent=0, failed=0;
+    for (let i=0;i<targets.length;i+=3) {
+      const results=await Promise.allSettled(targets.slice(i,i+3).map(m=>m.send({embeds:[embed("Message from "+message.guild.name,text)]})));
+      for(const result of results) result.status==="fulfilled" ? sent++ : failed++;
+      if(i+3<targets.length) await new Promise(resolve=>setTimeout(resolve,1200));
+    }
+    return status.edit({ embeds:[embed("DM broadcast finished","**Eligible members:** "+targets.length+"\n**Delivered:** "+sent+"\n**Could not deliver:** "+failed)] });
+  }
+
   if (["!warn","!kick","!ban","!timeout","!untimeout"].includes(command)) {
     const action=command.slice(1),required=action==="ban"?PermissionsBitField.Flags.BanMembers:action==="kick"?PermissionsBitField.Flags.KickMembers:PermissionsBitField.Flags.ModerateMembers;
     if(!message.member.permissions.has(required))return message.reply("You do not have permission for this action.");
@@ -1476,10 +1498,10 @@ client.on("messageCreate", async message => {
     if(target.id===message.guild.ownerId||target.id===message.author.id||target.id===client.user.id||target.roles.highest.position>=message.member.roles.highest.position&&message.guild.ownerId!==message.author.id||target.roles.highest.position>=me.roles.highest.position)return message.reply("Role hierarchy prevents this action.");
     const reason=message.content.slice(command.length).replace(/<@!?\d+>/,"").trim()||"No reason provided";
     try{
-      if(action==="warn"){const file=path.join(__dirname,"moderation-warnings.json");let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}data[message.guild.id]=data[message.guild.id]||{};data[message.guild.id][user.id]=data[message.guild.id][user.id]||[];data[message.guild.id][user.id].push({reason,moderator:message.author.id,at:Date.now()});fs.writeFileSync(file,JSON.stringify(data,null,2));await user.send("You received a warning in **"+message.guild.name+"**.\nReason: "+reason).catch(()=>{});sendLog(message.guild,"Member warned","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply("Warning issued to "+user.tag+".");}
+      if(action==="warn"){const file=path.join(__dirname,"moderation-warnings.json");let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}data[message.guild.id]=data[message.guild.id]||{};data[message.guild.id][user.id]=data[message.guild.id][user.id]||[];data[message.guild.id][user.id].push({reason,moderator:message.author.id,at:Date.now()});fs.writeFileSync(file,JSON.stringify(data,null,2));const dmSent=await user.send({embeds:[embed("<:red_x:1581997772964499490> Official server warning","You received a warning in **"+message.guild.name+"**.\n**Reason:** "+reason)]}).then(()=>true).catch(()=>false);sendLog(message.guild,"Member warned","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply({embeds:[embed("<:green_check:1581300414131867779> Warning issued","Warning issued to "+user.tag+".\nDM: "+(dmSent?"Delivered":"Could not deliver (DMs closed)."))]});}
       if(action==="kick"){await target.kick(reason);sendLog(message.guild,"Member kicked","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply(user.tag+" was kicked.");}
       if(action==="ban"){await target.ban({reason,deleteMessageSeconds:0});sendLog(message.guild,"Member banned","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply(user.tag+" was banned.");}
-      if(action==="timeout"){const minutes=Number(args[2]);if(!Number.isInteger(minutes)||minutes<1||minutes>40320)return message.reply("Usage: !timeout @member 1-40320 [reason]");await target.timeout(minutes*60000,reason);sendLog(message.guild,"Member timed out","**Member:** "+user.tag+"\n**Duration:** "+minutes+" minutes\n**Moderator:** "+message.author.tag);return message.reply(user.tag+" timed out for "+minutes+" minutes.");}
+      if(action==="timeout"){const minutes=Number(args[2]);if(!Number.isInteger(minutes)||minutes<1||minutes>40320)return message.reply("Usage: !timeout @member 1-40320 [reason]");const dmSent=await user.send({embeds:[embed("<:statusdown:1581998344546266264> Server timeout","You were timed out in **"+message.guild.name+"** for **"+minutes+" minutes**.\n**Reason:** "+reason)]}).then(()=>true).catch(()=>false);await target.timeout(minutes*60000,reason);sendLog(message.guild,"Member timed out","**Member:** "+user.tag+"\n**Duration:** "+minutes+" minutes\n**Moderator:** "+message.author.tag);return message.reply({embeds:[embed("Timeout applied",user.tag+" timed out for "+minutes+" minutes.\nDM: "+(dmSent?"Delivered":"Could not deliver (DMs closed)."))]});}
       await target.timeout(null,"Timeout removed by "+message.author.tag);return message.reply("Timeout removed for "+user.tag+".");
     }catch(error){console.error("[MODERATION]",error);return message.reply("Moderation failed: "+String(error.message||error).slice(0,300));}
   }
@@ -2572,6 +2594,8 @@ const commands = [
         .addSubcommandGroup(g => g.setName("stats").setDescription("Member invite statistics")
           .addSubcommand(sc => sc.setName("info").setDescription("Show invite usage for a member").addUserOption(o => o.setName("user").setDescription("Member to inspect").setRequired(true)))
           .addSubcommand(sc => sc.setName("leaderboard").setDescription("Show the invite usage leaderboard"))),
+      new SlashCommandBuilder().setName("dm").setDescription("Send a private message to a server member").addUserOption(o=>o.setName("user").setDescription("Member to message").setRequired(true)).addStringOption(o=>o.setName("message").setDescription("Message to send").setRequired(true).setMaxLength(1800)),
+      new SlashCommandBuilder().setName("dmall").setDescription("Send a private message to all non-bot server members").addStringOption(o=>o.setName("message").setDescription("Message to send").setRequired(true).setMaxLength(1800)),
       new SlashCommandBuilder().setName("warn").setDescription("Warn a server member").addUserOption(o=>o.setName("user").setDescription("Member to warn").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setMaxLength(500)),
       new SlashCommandBuilder().setName("kick").setDescription("Kick a server member").addUserOption(o=>o.setName("user").setDescription("Member to kick").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setMaxLength(500)),
       new SlashCommandBuilder().setName("ban").setDescription("Ban a server member").addUserOption(o=>o.setName("user").setDescription("Member to ban").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setMaxLength(500)),
@@ -3183,6 +3207,25 @@ client.on("interactionCreate", async interaction => {
     if(sub==="off"){logsEnabled.delete(guild.id);logSettings[guild.id]={...(logSettings[guild.id]||{}),channelId:logChannels.get(guild.id)||null,enabled:false};try{saveLogSettings();}catch(e){console.error("[LOGS]",e);}return interaction.reply({content:"Server logs disabled.",ephemeral:true});}
     const ch=interaction.options.getChannel("channel",true);if(!ch.isTextBased())return interaction.reply({content:"Choose a text channel.",ephemeral:true});logChannels.set(guild.id,ch.id);logSettings[guild.id]={...(logSettings[guild.id]||{}),channelId:ch.id,enabled:logsEnabled.has(guild.id)};try{saveLogSettings();}catch(e){logChannels.delete(guild.id);return interaction.reply({content:"Could not save log channel.",ephemeral:true});}return interaction.reply({content:"Log channel saved: "+ch,ephemeral:true});
   }
+  if (command === "dm" || command === "dmall") {
+    if (!member.permissions.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({content:"Administrator permission is required for DM commands.",ephemeral:true});
+    const text=interaction.options.getString("message",true);
+    if(command==="dm"){
+      const user=interaction.options.getUser("user",true);
+      try { await user.send({embeds:[embed("Message from "+guild.name,text)]}); return interaction.reply({embeds:[embed("<:green_check:1581300414131867779> DM sent","Your message was delivered to "+user.tag+".")],ephemeral:true}); }
+      catch (_) { return interaction.reply({embeds:[embed("DM not delivered","That member may have DMs disabled or may have blocked the bot.")],ephemeral:true}); }
+    }
+    await interaction.deferReply({ephemeral:true});
+    const members=await guild.members.fetch();
+    const targets=[...members.values()].filter(m=>!m.user.bot&&m.id!==client.user.id);
+    let sent=0,failed=0;
+    for(let i=0;i<targets.length;i+=3){
+      const results=await Promise.allSettled(targets.slice(i,i+3).map(m=>m.send({embeds:[embed("Message from "+guild.name,text)]})));
+      for(const result of results) result.status==="fulfilled"?sent++:failed++;
+      if(i+3<targets.length) await new Promise(resolve=>setTimeout(resolve,1200));
+    }
+    return interaction.editReply({embeds:[embed("DM broadcast finished","**Eligible members:** "+targets.length+"\n**Delivered:** "+sent+"\n**Could not deliver:** "+failed)]});
+  }
   if (["warn","kick","ban","timeout","untimeout"].includes(command)) {
     const required = command === "ban" ? PermissionsBitField.Flags.BanMembers : command === "kick" ? PermissionsBitField.Flags.KickMembers : command === "timeout" || command === "untimeout" ? PermissionsBitField.Flags.ModerateMembers : PermissionsBitField.Flags.ModerateMembers;
     if (!member.permissions.has(required)) return interaction.reply({content:"You do not have permission for this action.",ephemeral:true});
@@ -3195,13 +3238,13 @@ client.on("interactionCreate", async interaction => {
       if(command==="warn") {
         const file=path.join(__dirname,"moderation-warnings.json");let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
         data[guild.id]=data[guild.id]||{};data[guild.id][user.id]=data[guild.id][user.id]||[];data[guild.id][user.id].push({reason,moderator:interaction.user.id,at:Date.now()});fs.writeFileSync(file,JSON.stringify(data,null,2));
-        await user.send("You received a warning in **"+guild.name+"**.\nReason: "+reason).catch(()=>{});
+        const dmSent=await user.send({embeds:[embed("<:red_x:1581997772964499490> Official server warning","You received a warning in **"+guild.name+"**.\n**Reason:** "+reason)]}).then(()=>true).catch(()=>false);
         sendLog(guild,"Member warned","**Member:** "+user.tag+"\n**Moderator:** "+interaction.user.tag+"\n**Reason:** "+reason);
-        return interaction.reply({embeds:[embed("<:green_check:1581300414131867779> Warning issued",user.tag+" was warned.")]});
+        return interaction.reply({embeds:[embed("<:green_check:1581300414131867779> Warning issued",user.tag+" was warned.\nDM: "+(dmSent?"Delivered":"Could not deliver (DMs closed)."))]});
       }
       if(command==="kick"){await target.kick(reason);sendLog(guild,"Member kicked","**Member:** "+user.tag+"\n**Moderator:** "+interaction.user.tag+"\n**Reason:** "+reason);return interaction.reply({embeds:[embed("Member kicked",user.tag+" was kicked.")]});}
       if(command==="ban"){await target.ban({reason,deleteMessageSeconds:0});sendLog(guild,"Member banned","**Member:** "+user.tag+"\n**Moderator:** "+interaction.user.tag+"\n**Reason:** "+reason);return interaction.reply({embeds:[embed("Member banned",user.tag+" was banned.")]});}
-      if(command==="timeout"){const minutes=interaction.options.getInteger("minutes",true);await target.timeout(minutes*60000,reason);sendLog(guild,"Member timed out","**Member:** "+user.tag+"\n**Duration:** "+minutes+" minutes\n**Moderator:** "+interaction.user.tag+"\n**Reason:** "+reason);return interaction.reply({embeds:[embed("Timeout applied",user.tag+" was timed out for "+minutes+" minutes.")]});}
+      if(command==="timeout"){const minutes=interaction.options.getInteger("minutes",true);const dmSent=await user.send({embeds:[embed("<:statusdown:1581998344546266264> Server timeout","You were timed out in **"+guild.name+"** for **"+minutes+" minutes**.\n**Reason:** "+reason)]}).then(()=>true).catch(()=>false);await target.timeout(minutes*60000,reason);sendLog(guild,"Member timed out","**Member:** "+user.tag+"\n**Duration:** "+minutes+" minutes\n**Moderator:** "+interaction.user.tag+"\n**Reason:** "+reason);return interaction.reply({embeds:[embed("Timeout applied",user.tag+" was timed out for "+minutes+" minutes.\nDM: "+(dmSent?"Delivered":"Could not deliver (DMs closed)."))]});}
       await target.timeout(null,"Timeout removed by "+interaction.user.tag);sendLog(guild,"Timeout removed","**Member:** "+user.tag+"\n**Moderator:** "+interaction.user.tag);return interaction.reply({embeds:[embed("Timeout removed",user.tag+" can speak again.")]});
     } catch(error){console.error("[MODERATION]",error);return interaction.reply({content:"Moderation action failed: "+String(error.message||error).slice(0,300),ephemeral:true});}
   }
