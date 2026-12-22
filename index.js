@@ -1646,6 +1646,8 @@ client.once("ready", async () => {
       new SlashCommandBuilder().setName("autorole").setDescription("Configure automatic role for new members").addSubcommand(sc => sc.setName("set").setDescription("Set auto-role").addRoleOption(o => o.setName("role").setDescription("Role to assign").setRequired(true))).addSubcommand(sc => sc.setName("off").setDescription("Disable auto-role")).addSubcommand(sc => sc.setName("status").setDescription("Show current auto-role")),
       new SlashCommandBuilder().setName("roleall").setDescription("Give a role to all eligible members (Admin)").addRoleOption(o => o.setName("role").setDescription("Role to assign").setRequired(true)),
       new SlashCommandBuilder().setName("antinuke").setDescription("Configure Anti-Nuke (Server Owner only)").addStringOption(o => o.setName("action").setDescription("Select action").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})),
+      new SlashCommandBuilder().setName("antinuke-notify").setDescription("Configure Anti-Nuke attack notifications").addStringOption(o => o.setName("action").setDescription("Notification setting").setRequired(true).addChoices({name:"set-channel",value:"set-channel"},{name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})).addChannelOption(o => o.setName("channel").setDescription("Text channel for attack alerts").setRequired(false)),
+      new SlashCommandBuilder().setName("antinuke-whitelist").setDescription("Manage Anti-Nuke trusted users (Server Owner only)").addStringOption(o => o.setName("action").setDescription("Whitelist action").setRequired(true).addChoices({name:"add",value:"add"},{name:"remove",value:"remove"},{name:"list",value:"list"})).addUserOption(o => o.setName("user").setDescription("Trusted user").setRequired(false)),
       new SlashCommandBuilder().setName("afkvc").setDescription("Keep the bot in your current voice channel").addStringOption(o => o.setName("action").setDescription("Select action").setRequired(true).addChoices({name:"set",value:"set"},{name:"status",value:"status"},{name:"off",value:"off"})),
       new SlashCommandBuilder().setName("ai").setDescription("Enable or disable AI chat").addStringOption(o => o.setName("action").setDescription("Turn AI on or off").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"})),
       new SlashCommandBuilder().setName("welcome").setDescription("Enable or disable welcome messages").addStringOption(o => o.setName("action").setDescription("Turn welcome on or off").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"})),
@@ -1837,6 +1839,35 @@ client.on("interactionCreate", async interaction => {
     if(action==="status") return interaction.reply({content:"Anti-Nuke is **"+(data[guild.id]===true?"ON":"OFF")+"**.",ephemeral:true});
     data[guild.id]=action==="on";fs.writeFileSync(file,JSON.stringify(data,null,2));
     return interaction.reply({content:"Anti-Nuke "+action.toUpperCase()+".",ephemeral:true});
+  }
+  if (command === "antinuke-notify") {
+    if(interaction.user.id!==guild.ownerId) return interaction.reply({content:"Only the actual server owner can configure Anti-Nuke notifications.",ephemeral:true});
+    const action=interaction.options.getString("action",true),file=path.join(__dirname,"anti-nuke-notifications.json");
+    let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
+    const cfg=data[guild.id]||{enabled:false,channelId:null};
+    if(action==="status") return interaction.reply({content:"Anti-Nuke notifications are **"+(cfg.enabled?"ON":"OFF")+"**. Channel: "+(cfg.channelId?"<#"+cfg.channelId+">":"Not set")+".",ephemeral:true});
+    if(action==="set-channel"){
+      const channel=interaction.options.getChannel("channel");
+      if(!channel||!channel.isTextBased()||!channel.isSendable()) return interaction.reply({content:"Choose a sendable text channel with /antinuke-notify action:set-channel channel:#channel.",ephemeral:true});
+      cfg.channelId=channel.id;data[guild.id]=cfg;fs.writeFileSync(file,JSON.stringify(data,null,2));
+      return interaction.reply({content:"Anti-Nuke alert channel saved: "+channel+". Now run /antinuke-notify action:on.",ephemeral:true});
+    }
+    if(action==="on"&&!cfg.channelId) return interaction.reply({content:"Set a channel first with /antinuke-notify action:set-channel.",ephemeral:true});
+    cfg.enabled=action==="on";data[guild.id]=cfg;fs.writeFileSync(file,JSON.stringify(data,null,2));
+    return interaction.reply({content:"Anti-Nuke notifications "+(cfg.enabled?"enabled.":"disabled."),ephemeral:true});
+  }
+  if (command === "antinuke-whitelist") {
+    if(interaction.user.id!==guild.ownerId) return interaction.reply({content:"Only the actual server owner can manage the Anti-Nuke whitelist.",ephemeral:true});
+    const action=interaction.options.getString("action",true),file=path.join(__dirname,"anti-nuke-whitelist.json");
+    let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
+    const ids=new Set(data[guild.id]||[]);
+    if(action==="list") return interaction.reply({content:ids.size?"Trusted users:\\n"+[...ids].map(id=>"<@"+id+"> ("+id+")").join("\\n"):"The Anti-Nuke whitelist is empty.",ephemeral:true});
+    const user=interaction.options.getUser("user");
+    if(!user) return interaction.reply({content:"Select a user with /antinuke-whitelist action:"+action+" user:@member.",ephemeral:true});
+    if(user.bot||user.id===guild.ownerId) return interaction.reply({content:"Bots and the server owner do not need to be whitelisted.",ephemeral:true});
+    if(action==="add") ids.add(user.id); else ids.delete(user.id);
+    data[guild.id]=[...ids];fs.writeFileSync(file,JSON.stringify(data,null,2));
+    return interaction.reply({content:action==="add"?"Added "+user+" to the Anti-Nuke whitelist.":"Removed "+user+" from the Anti-Nuke whitelist.",ephemeral:true});
   }
   if (command === "afkvc") {
     const action=interaction.options.getString("action",true);
