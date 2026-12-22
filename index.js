@@ -69,7 +69,7 @@ client.lavalink = new LavalinkManager({
   client: { id: process.env.CLIENT_ID || process.env.DISCORD_CLIENT_ID || "0", username: "ZOYA BOT" },
   autoSkip: true,
   playerOptions: {
-    defaultSearchPlatform: "ytsearch",
+    defaultSearchPlatform: "scsearch",
     onDisconnect: { autoReconnect: true, destroyPlayer: false },
     onEmptyQueue: { destroyAfterMs: 60000, destroyPlayer: true }
   },
@@ -949,11 +949,11 @@ client.on("messageCreate", async message => {
       },
       {
         name: "Voice & Music",
-        description: "YouTube music playback",
+        description: "Free SoundCloud music playback",
         emoji: "<a:minecreft:1581298392271691919>",
         commands: [
           ["!afkvc set / status / off", "Keep the bot connected to a saved AFK voice channel and reconnect when possible."],
-          ["!music play <song or YouTube URL>", "Search YouTube and play a video in your voice channel."],
+          ["!music play <song or SoundCloud URL>", "Search SoundCloud and play a track in your voice channel."],
           ["!music pause / resume / skip / stop", "Control playback."],
           ["!music queue / nowplaying / shuffle", "View and manage the queue."],
           ["!music loop off|track|queue", "Set loop mode."],
@@ -1307,7 +1307,7 @@ client.on("messageCreate", async message => {
         if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
         await player.connect();
         const isSpotifySearch = query.toLowerCase().startsWith("spotify ");
-        const searchQuery = isSpotifySearch ? "spsearch:" + query.slice(8).trim() : query;
+        const isDirectUrl = /^https?:\/\//i.test(query);\n        const searchQuery = isSpotifySearch ? "spsearch:" + query.slice(8).trim() : (isDirectUrl ? query : "scsearch:" + query);
         const result = await player.search({ query: searchQuery }, message.author);
         if (!result?.tracks?.length) return message.reply({ embeds: [embed("No results", "No playable tracks found. If this is a Spotify link, LavaSrc must be enabled on the Lavalink server.")] });
         const track = result.tracks[0];
