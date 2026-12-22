@@ -109,11 +109,11 @@ client.lavalink.on("trackError", async (player, failedTrack, payload) => {
     // enabled SoundCloud source using both the cleaned title and artist/title.
     try {
       let fallbackTrack = null;
-      for (const searchText of [cleanTitle, (author + " " + cleanTitle).trim()].filter(Boolean)) {
-        const fallback = await player.search({ query: "scsearch:" + searchText }, requester);
+      for (const searchText of [author + " " + cleanTitle, cleanTitle].filter(Boolean)) {
+        const fallback = await player.search({ query: "ytsearch:" + searchText }, requester);
         fallbackTrack = fallback?.tracks?.find(item =>
           item?.info?.identifier !== failedTrack?.info?.identifier &&
-          String(item?.info?.sourceName || "").toLowerCase() === "soundcloud"
+          String(item?.info?.sourceName || "").toLowerCase() === "youtube"
         ) || null;
         if (fallbackTrack) break;
       }
@@ -121,12 +121,12 @@ client.lavalink.on("trackError", async (player, failedTrack, payload) => {
         await player.queue.add(fallbackTrack);
         if (player.queue.current) await player.skip();
         else await player.play();
-        if (channel) await channel.send({ embeds: [embed("Trying alternate source", "YouTube could not play that video, so Zoya is trying **" + fallbackTrack.info.title + "** from SoundCloud.")] }).catch(() => {});
+        if (channel) await channel.send({ embeds: [embed("Trying alternate source", "The first result could not play, so Zoya is trying another result: **" + fallbackTrack.info.title + "**.")] }).catch(() => {});
         return;
       }
-      console.warn("[MUSIC] No SoundCloud fallback result for:", cleanTitle);
+      console.warn("[MUSIC] No alternate YouTube result for:", cleanTitle);
     } catch (fallbackError) {
-      console.warn("[MUSIC] SoundCloud fallback failed:", fallbackError?.message || fallbackError);
+      console.warn("[MUSIC] Alternate YouTube result failed:", fallbackError?.message || fallbackError);
     }
   }
   if (channel) channel.send({ embeds: [embed("Music playback failed", "The selected provider blocked this track. Try another song or use a Spotify link only after the Spotify app owner meets Spotify's Premium API requirement.")] }).catch(() => {});
@@ -1576,7 +1576,7 @@ client.on("messageCreate", async message => {
                 if (spotifyTitle) {
                   const spotifySearch = (spotifyArtist + " " + spotifyTitle).trim();
                   console.log("[MUSIC] Spotify playable-provider lookup:", spotifySearch);
-                  for (const source of ["scsearch:", "ytsearch:"]) {
+                  for (const source of ["ytsearch:"]) {
                     try {
                       const candidate = await player.search({ query: source + spotifySearch }, message.author);
                       if (candidate?.tracks?.length) {
@@ -1598,9 +1598,9 @@ client.on("messageCreate", async message => {
             result = playableSpotifyResult || directSpotifyResult;
           }
         } else {
-          // Prefer enabled SoundCloud first, then YouTube. Deezer is not enabled on this Lavalink node.
+          // Use YouTube search only; SoundCloud and Deezer are not enabled on this Lavalink node.
           result = null;
-          for (const source of ["scsearch:", "ytsearch:"]) {
+          for (const source of ["ytsearch:"]) {
             try {
               const candidate = await player.search({ query: source + searchText }, message.author);
               if (candidate?.tracks?.length) { result = candidate; break; }
