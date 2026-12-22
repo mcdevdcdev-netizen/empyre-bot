@@ -87,26 +87,27 @@ const musicFallbackGuilds = new Set();
 client.lavalink.on("trackError", async (player, track, payload) => {
   console.error("[MUSIC] TRACK_ERROR", JSON.stringify({ guildId: player.guildId, title: track?.info?.title, payload }));
   const channel = client.channels.cache.get(player.textChannelId);
-  const source = String(track?.info?.sourceName || "").toLowerCase();
   const title = track?.info?.title || "";
   const author = track?.info?.author || "";
-  // YouTube frequently blocks Lavalink with login/bot checks. Try the same song on SoundCloud once.
-  if (source === "youtube" && title && !musicFallbackGuilds.has(player.guildId)) {
+  // Recover from provider-specific playback blocks by trying other enabled sources once.
+  if (title && !musicFallbackGuilds.has(player.guildId)) {
     musicFallbackGuilds.add(player.guildId);
-    try {
-      const fallback = await player.search({ query: "scsearch:" + author + " " + title }, track?.requester || null);
-      const fallbackTrack = fallback?.tracks?.[0];
-      if (fallbackTrack) {
+    const searchText = (author + " " + title).trim();
+    for (const source of ["dzsearch:", "scsearch:", "ytsearch:"]) {
+      try {
+        const fallback = await player.search({ query: source + searchText }, track?.requester || null);
+        const fallbackTrack = fallback?.tracks?.find(item => item?.info?.identifier !== track?.info?.identifier);
+        if (!fallbackTrack) continue;
         await player.queue.add(fallbackTrack);
         await player.play();
-        if (channel) await channel.send({ embeds: [embed("<:green_check:1581300414131867779> SoundCloud fallback", "YouTube blocked this track, so Zoya is trying **" + fallbackTrack.info.title + "** from SoundCloud.")] }).catch(() => {});
+        if (channel) await channel.send({ embeds: [embed("<:green_check:1581300414131867779> Playback fallback", "Trying **" + fallbackTrack.info.title + "** from an alternate music source.")] }).catch(() => {});
         return;
+      } catch (fallbackError) {
+        console.warn("[MUSIC] Fallback " + source + " failed:", fallbackError?.message || fallbackError);
       }
-    } catch (fallbackError) {
-      console.error("[MUSIC] SOUNDCLOUD_FALLBACK_ERROR", fallbackError?.message || fallbackError);
     }
   }
-  if (channel) channel.send({ embeds: [embed("Music playback failed", payload?.exception?.message || "This track is unavailable. Try another song or link.")] }).catch(() => {});
+  if (channel) channel.send({ embeds: [embed("Music playback failed", "The selected provider blocked this track. Try another song or use a Spotify link only after the Spotify app owner meets Spotify's Premium API requirement.")] }).catch(() => {});
 });
 
 client.lavalink.on("trackStuck", (player, track, payload) => {
@@ -1310,26 +1311,25 @@ client.on("messageCreate", async message => {
         const searchText = query.toLowerCase().startsWith("spotify ") ? query.slice(8).trim() : query.trim();
         let result;
         if (isDirectUrl) {
-          // Spotify URLs are resolved by LavaSrc; other URLs go to Lavalink unchanged.
-          result = await player.search({ query }, message.author);
-        } else {
-          // Try Spotify first, but always fall back to YouTube if LavaSrc is missing or errors.
-          try {
-            result = await player.search({ query: "spsearch:" + searchText }, message.author);
-          } catch (spotifyError) {
-            console.warn("[MUSIC] Spotify search failed; trying YouTube:", spotifyError?.message || spotifyError);
+          // Try the supplied URL first. Spotify may reject API requests if the app owner is not Premium.
+          try { result = await player.search({ query }, message.author); }
+          catch (urlError) {
+            console.warn("[MUSIC] Direct URL load failed:", urlError?.message || urlError);
             result = null;
           }
-          if (!result?.tracks?.length) {
+        } else {
+          // Prefer Deezer, then YouTube and SoundCloud. Spotify API currently rejects this app without Premium.
+          result = null;
+          for (const source of ["dzsearch:", "ytsearch:", "scsearch:"]) {
             try {
-              result = await player.search({ query: "ytsearch:" + searchText }, message.author);
-            } catch (youtubeError) {
-              console.error("[MUSIC] YouTube search failed:", youtubeError?.message || youtubeError);
-              throw youtubeError;
+              const candidate = await player.search({ query: source + searchText }, message.author);
+              if (candidate?.tracks?.length) { result = candidate; break; }
+            } catch (sourceError) {
+              console.warn("[MUSIC] " + source + " search failed:", sourceError?.message || sourceError);
             }
           }
         }
-        if (!result?.tracks?.length) return message.reply({ embeds: [embed("Spotify unavailable", "No tracks found. Enable the LavaSrc plugin and Spotify source on the Lavalink server, then restart the node.")] });
+        if (!result?.tracks?.length) return message.reply({ embeds: [embed("No playable tracks", "All enabled music sources failed. Try a different song or check the Lavalink source plugins.")] });
         const track = result.tracks[0];
         const wasIdle = !player.playing && !player.paused && !player.queue.current;
         await player.queue.add(track);
