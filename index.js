@@ -476,6 +476,10 @@ client.once("ready", () => {
 });
 
 client.on("guildMemberAdd", async member => {
+  if (!globalThis.__zoyaAutoRoleSettings) {
+    globalThis.__zoyaAutoRoleSettings = {};
+    try { globalThis.__zoyaAutoRoleSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "autorole-settings.json"), "utf8")); } catch (_) {}
+  }
   const autoRoleId = globalThis.__zoyaAutoRoleSettings?.[member.guild.id];
   if (autoRoleId) {
     try {
@@ -752,13 +756,13 @@ client.on("messageCreate", async message => {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
       return message.reply({ embeds: [embed("Permission denied", "You need **Manage Roles** to configure auto-role.")] });
     }
-    const role = message.mentions.roles.first() || message.guild.roles.cache.get(args[1]?.replace(/[<@&>]/g, ""));
-    if (!role) return message.reply({ embeds: [embed("Auto-role setup", "Use `!autorole @Role` to set the join role, or `!autorole off` to disable it.")] });
     if (args[1]?.toLowerCase() === "off") {
       delete globalThis.__zoyaAutoRoleSettings[message.guild.id];
       fs.writeFileSync(AUTO_ROLE_FILE, JSON.stringify(globalThis.__zoyaAutoRoleSettings, null, 2));
       return message.reply({ embeds: [embed("Auto-role disabled", "New members will no longer receive an automatic role.")] });
     }
+    const role = message.mentions.roles.first() || message.guild.roles.cache.get(args[1]?.replace(/[<@&>]/g, ""));
+    if (!role) return message.reply({ embeds: [embed("Auto-role setup", "Use `!autorole @Role` to set the join role, or `!autorole off` to disable it.")] });
     const botMember = message.guild.members.me || await message.guild.members.fetchMe();
     if (role.id === message.guild.id || role.managed || role.position >= botMember.roles.highest.position) {
       return message.reply({ embeds: [embed("Role hierarchy error", "Move my highest role above the selected role, then try again. Managed and @everyone roles cannot be assigned.")] });
