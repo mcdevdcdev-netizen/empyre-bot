@@ -1,7 +1,7 @@
 {
-  "name": "empyre-discord-bot",
+  "name": "zoya-discord-bot",
   "version": "1.0.0",
-  "description": "Eᴍᴘʏʀᴇ Bot",
+  "description": "Zoya Bot",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
