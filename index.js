@@ -89,7 +89,7 @@ client.lavalink.on("trackStart", (player, startedTrack, payload) => {
   musicFallbackGuilds.delete(player.guildId);
   console.log("[MUSIC] TRACK_START", JSON.stringify({ guildId: player.guildId, title: startedTrack?.info?.title, payload }));
   const channel = client.channels.cache.get(player.textChannelId);
-  if (channel) channel.send({ embeds: [embed("<a:minecreft:1581298392271691919> Now Playing", "**" + startedTrack.info.title + "**\nRequested by " + (startedTrack.requester?.tag || startedTrack.requester?.username || "Unknown") + (startedTrack.info.uri ? "\n" + startedTrack.info.uri : ""))] }).catch(() => {});
+  if (channel) channel.send({ embeds: [embed("<a:minecreft:1581298392271691919> Now Playing", "**" + startedTrack.info.title + "**\nRequested by " + (startedTrack.requester?.tag || startedTrack.requester?.username || "Unknown"))] }).catch(() => {});
 });
 const musicFallbackGuilds = new Set();
 client.lavalink.on("trackError", async (player, failedTrack, payload) => {
@@ -1650,7 +1650,7 @@ client.on("messageCreate", async message => {
     }
     if (sub === "nowplaying" || sub === "np") {
       const track = player.queue.current;
-      return message.reply({ embeds: [embed("Now Playing", track ? "**" + track.info.title + "**" + (track.info.uri ? "\n" + track.info.uri : "") : "Nothing is playing.")] });
+      return message.reply({ embeds: [embed("Now Playing", track ? "**" + track.info.title + "**" : "Nothing is playing.")] });
     }
     if (sub === "loop") {
       const mode = (args[2] || "off").toLowerCase();
