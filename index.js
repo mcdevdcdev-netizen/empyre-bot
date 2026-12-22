@@ -829,6 +829,17 @@ client.on("messageCreate", async message => {
 
   const args = message.content.trim().split(/\s+/);
   const command = args[0].toLowerCase();
+
+  // Auto-delete every prefix command invocation after the bot receives it.
+  // The bot needs Manage Messages in this channel; command processing continues
+  // because the message content is already available in memory.
+  if (command.startsWith("!")) {
+    message.delete().catch(error => {
+      if (error.code !== 50013 && error.code !== 10008) {
+        console.warn("[COMMAND CLEANUP] Could not delete command message:", error.message);
+      }
+    });
+  }
   if (command === "!premium") {
     if (args[1]?.toLowerCase() !== "access") return message.reply({ embeds: [embed("Zoya Premium", "Premium access is managed by the bot owner.\n\n**Support Server:** " + SUPPORT_SERVER_URL + "\n**Server Premium Status:** " + (isPremiumGuild(message.guild.id) ? "ACTIVE" : "NOT ACTIVE"))] });
     if (message.author.id !== BOT_OWNER_ID) return message.reply({ embeds: [embed("Owner only", "Only the Zoya Bot owner can grant premium access.")] });
