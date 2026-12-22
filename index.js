@@ -290,11 +290,11 @@ async function sendTicketCategoryPicker(channel) {
     .setPlaceholder("Choose what you need help with")
     .setMinValues(1).setMaxValues(1)
     .addOptions(
-      { label: "Purchase Premium", value: "premium", description: "Plans, payment and premium activation", emoji: "💎" },
-      { label: "Staff Application", value: "staff", description: "Apply to join the staff team", emoji: "👮" },
-      { label: "Bot Support", value: "bot", description: "Commands, setup and technical issues", emoji: "🛠️" },
-      { label: "General Question", value: "general", description: "Other questions and help", emoji: "❓" },
-      { label: "Other", value: "other", description: "Something not listed above", emoji: "📦" }
+      { label: "Purchase Premium", value: "premium", description: "Plans, payment and premium activation", emoji: { id: "1581300245575372811", name: "amethyst" } },
+      { label: "Staff Application", value: "staff", description: "Apply to join the staff team", emoji: { id: "1581299129219285133", name: "sm_thumbsup" } },
+      { label: "Bot Support", value: "bot", description: "Commands, setup and technical issues", emoji: { id: "1581298831260254241", name: "config", animated: true } },
+      { label: "General Question", value: "general", description: "Other questions and help", emoji: { id: "1581299095882961006", name: "sm_thumbsdown" } },
+      { label: "Other", value: "other", description: "Something not listed above", emoji: { id: "1581299164925665381", name: "1stplace" } }
     );
   await channel.send({ embeds: [ticketEmbed("🤖 Zoya AI Ticket Agent", "Please choose what you need help with. I will guide you step by step.")], components: [new ActionRowBuilder().addComponents(menu)] });
 }
@@ -1795,19 +1795,19 @@ client.on("messageCreate", async message => {
     if (sub === "panel") {
       if (!isAdmin) return message.reply({ embeds: [ticketEmbed("Permission denied", "Manage Server permission is required.")] });
       if (!config) return message.reply({ embeds: [ticketEmbed("Setup required", "First run `!ticket setup @SupportRole`.")] });
-      const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("empyre_ticket_open:" + config.categoryId + ":" + config.supportRoleId).setLabel("Create Ticket").setStyle(ButtonStyle.Primary));
-      return message.channel.send({ embeds: [ticketEmbed("🎫 ZOYA SUPPORT CENTER", "━━━━━━━━━━━━━━━━━━━━━━\n👋 **Welcome to Zoya Support!**\n\n🏆 **Kisi bhi help ke liye yahan ticket open karein.**\n• Need help with Premium purchase, Staff Application, Bot Support ya kisi aur issue? Our AI Support Assistant aapki step-by-step help karega.\n\n⚙️ **Kaise start karein?**\n✅ Neeche **Create Ticket** button press karein.\n📈 Apni problem/category select karein.\n📈 AI Agent aapse baat karke guide karega; zarurat par staff bhi help karenge.\n\n✅ **Your ticket is private** — sirf aap aur authorized support team ise dekh sakte hain.\n⚙️ AI support available anytime.\n━━━━━━━━━━━━━━━━━━━━━━")], components: [row] });
+      const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("empyre_ticket_open:" + config.categoryId + ":" + config.supportRoleId).setLabel("Create Ticket").setEmoji({ id: "1583866061802053642", name: "icon_ticket" }).setStyle(ButtonStyle.Primary));
+      return message.channel.send({ embeds: [ticketEmbed("<:icon_ticket:1583866061802053642> ZOYA SUPPORT CENTER", "━━━━━━━━━━━━━━━━━━━━━━\n<:xieron_stolen_emoji_1797693008:1583864016676331675> **Welcome to Zoya Support!**\n\n<:1stplace:1581299164925665381> **Kisi bhi help ke liye yahan ticket open karein.**\n<:dot:1583852601164955708> Need help with Premium purchase, Staff Application, Bot Support ya kisi aur issue? Our AI Support Assistant aapki step-by-step help karega.\n\n<:config:1581298831260254241> **Kaise start karein?**\n<:green_check:1581300414131867779> Neeche **Create Ticket** button press karein.\n<:ms_statusup:1581298354539733153> Apni problem/category select karein.\n<:ms_statusup:1581298354539733153> AI Agent aapse baat karke guide karega; zarurat par staff bhi help karenge.\n\n<:green_check:1581300414131867779> **Your ticket is private** — sirf aap aur authorized support team ise dekh sakte hain.\n<:config:1581298831260254241> AI support available anytime.\n━━━━━━━━━━━━━━━━━━━━━━")], components: [row] });
     }
     if (!isTicket) return message.reply({ embeds: [ticketEmbed("Ticket commands", "`!ticket setup @SupportRole` — Configure (Admin)\n`!ticket panel` — Post panel (Admin)\nInside a ticket: `!ticket claim`, `!ticket close`, `!ticket reopen`, `!ticket add @member`, `!ticket remove @member`, `!ticket delete`.")] });
     const ownerId = message.channel.topic.split(":")[1];
     if (sub === "claim") {
       if (!isSupport) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only support staff can claim tickets.")] });
       ticketClaims.set(message.channel.id, message.author.id);
-      return message.channel.send({ embeds: [ticketEmbed("🏆 Ticket claimed", "Claimed by " + message.author + ".")] });
+      return message.channel.send({ embeds: [ticketEmbed("<:1stplace:1581299164925665381> Ticket claimed", "Claimed by " + message.author + ".")] });
     }
     if (sub === "close") {
       if (!isSupport && message.author.id !== ownerId) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only the ticket owner or support staff can close it.")] });
-      await message.channel.send({ embeds: [ticketEmbed("🔒 Ticket closed", "Closed by " + message.author + ". This ticket will be deleted in 5 seconds.")] });
+      await message.channel.send({ embeds: [ticketEmbed("<:statusdown:1581998344547336264> Ticket closed", "Closed by " + message.author + ". This ticket will be deleted in 5 seconds.")] });
       intentionalChannelDeletes.add(message.channel.id);
       setTimeout(() => message.channel.delete("Ticket closed and deleted").catch(error => { intentionalChannelDeletes.delete(message.channel.id); console.error("Ticket close delete failed:", error); }), 5000);
       return;
@@ -1815,7 +1815,7 @@ client.on("messageCreate", async message => {
     if (sub === "reopen") {
       if (!isSupport) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only support staff can reopen tickets.")] });
       await message.channel.permissionOverwrites.edit(ownerId, { ViewChannel: true, SendMessages: true }).catch(() => {});
-      return message.channel.send({ embeds: [ticketEmbed("📈 Ticket reopened", "Reopened by " + message.author + ".")] });
+      return message.channel.send({ embeds: [ticketEmbed("<:ms_statusup:1581298354539733153> Ticket reopened", "Reopened by " + message.author + ".")] });
     }
     if (sub === "delete") {
       if (!isSupport) return message.reply({ embeds: [ticketEmbed("Permission denied", "Only support staff can delete tickets.")] });
@@ -2196,12 +2196,12 @@ client.on("interactionCreate", async interaction => {
         ]
       });
       const controls = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId("empyre_ticket_close").setLabel("Close Ticket").setStyle(ButtonStyle.Danger),
-        new ButtonBuilder().setCustomId("empyre_ticket_claim").setLabel("Claim").setStyle(ButtonStyle.Secondary)
+        new ButtonBuilder().setCustomId("empyre_ticket_close").setLabel("Close Ticket").setEmoji({ id: "1581998344547336264", name: "statusdown" }).setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId("empyre_ticket_claim").setLabel("Claim").setEmoji({ id: "1581299164925665381", name: "1stplace" }).setStyle(ButtonStyle.Secondary)
       );
-      await channel.send({ content: interaction.user.toString() + " " + role.toString(), embeds: [ticketEmbed("⚙️ Support ticket opened", "Hello " + interaction.user + "! Choose a category below. Zoya AI will guide you, and staff can join whenever needed.\n\nSupport team: " + role)], components: [controls] });
+      await channel.send({ content: interaction.user.toString() + " " + role.toString(), embeds: [ticketEmbed("<a:config:1581298831260254241> Support ticket opened", "Hello " + interaction.user + "! Choose a category below. Zoya AI will guide you, and staff can join whenever needed.\n\nSupport team: " + role)], components: [controls] });
       await sendTicketCategoryPicker(channel);
-      await interaction.editReply({ embeds: [ticketEmbed("✅ Ticket created", "Your private ticket: " + channel)] });
+      await interaction.editReply({ embeds: [ticketEmbed("<:green_check:1581300414131867779> Ticket created", "Your private ticket: " + channel)] });
     } catch (error) {
       console.error("Ticket creation failed:", error);
       await interaction.editReply({ embeds: [ticketEmbed("Ticket creation failed", "Check that I have **Manage Channels** permission and access to the ticket category.")] });
