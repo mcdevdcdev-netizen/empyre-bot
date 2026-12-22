@@ -1597,11 +1597,29 @@ client.on("messageCreate", async message => {
           ["!logs #channel", "Choose where server logs are sent. Manage Server required."],
           ["!logs on", "Enable configured server logs. Manage Server required."],
           ["!logs off", "Disable server logs. Manage Server required."],
+          ["!server icon / !server info", "Show the server icon or a server information card."],
+          ["!offline announce <start> <duration> | reason", "Publish a planned downtime notice with Discord countdowns."],
+          ["!offline status / cancel", "View or cancel the planned downtime notice."],
+          ["!maintenance start [reason] / end", "Announce maintenance start and completion."],
+          ["!maintenance status", "View the saved maintenance state."],
           ["!ticket setup @SupportRole", "Configure private tickets. Manage Server required."],
           ["!ticket panel", "Post the private ticket creation panel."],
           ["!ticket claim / close / reopen", "Claim or manage ticket status."],
           ["!ticket add/remove @member", "Manage ticket access. Support team only."],
           ["!ticket delete", "Delete a ticket. Support team only."]
+        ]
+      },
+      {
+        name: "Invites & growth",
+        description: "Invite tracking, member invite stats and leaderboards",
+        emoji: "<:1stplace:1581299164925665381>",
+        commands: [
+          ["!invite info @member", "Show current invite-code usage for a member."],
+          ["!invite leaderboard", "Show the top members by current invite-code uses."],
+          ["!invite tracking channel #channel", "Choose the invite join-log channel. Manage Server required."],
+          ["!invite tracking on / off", "Enable or disable join tracking. Manage Server required."],
+          ["!invite tracking title / message <text>", "Customize the join-log embed. Manage Server required."],
+          ["!invite tracking test / status", "Test or inspect invite tracking. Manage Server required."]
         ]
       },
       {
@@ -1698,9 +1716,11 @@ client.on("messageCreate", async message => {
           { label: "Getting started", value: "0", description: "Help and bot information", emoji: { id: "1581299129219285133", name: "sm_thumbsup" } },
           { label: "AI Chat", value: "1", description: "AI chat controls", emoji: { id: "1581300245575372811", name: "amethyst" } },
           { label: "Server management", value: "2", description: "Welcome and logs", emoji: { id: "1581298831260254241", name: "config", animated: true } },
-          { label: "Moderation", value: "3", description: "Message moderation", emoji: { id: "1581300414131867779", name: "green_check" } },
-          { label: "Voice & Music", value: "4", description: "Voice and music commands", emoji: { id: "1581298392271691919", name: "minecreft", animated: true } },
-          { label: "TEAM Competition", value: "5", description: "Teams, points and rankings", emoji: { id: "1581299164925665381", name: "1stplace" } }
+          { label: "Invites & growth", value: "3", description: "Invite stats and tracking", emoji: { id: "1581299164925665381", name: "1stplace" } },
+          { label: "Giveaways", value: "4", description: "Giveaway management", emoji: { id: "1581300414131867779", name: "green_check" } },
+          { label: "Moderation", value: "5", description: "Message moderation", emoji: { id: "1581300414131867779", name: "green_check" } },
+          { label: "Voice & Music", value: "6", description: "Voice and music commands", emoji: { id: "1581298392271691919", name: "minecreft", animated: true } },
+          { label: "TEAM Competition", value: "7", description: "Teams, points and rankings", emoji: { id: "1581299164925665381", name: "1stplace" } }
         );
       const nav = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId("empyre_help_back").setLabel("Back").setEmoji({ id: "1581299095882961006", name: "sm_thumbsdown" }).setStyle(ButtonStyle.Secondary).setDisabled(index <= -1),
@@ -1939,38 +1959,61 @@ client.on("messageCreate", async message => {
 
 
   if (command === "!invite") {
-    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply("Manage Server permission required.");
-    if ((args[1] || "").toLowerCase() !== "tracking") return message.reply("Use !invite tracking channel #channel, on/off, title <text>, message <text>, test, or status.");
-    const sub = (args[2] || "").toLowerCase(), id = message.guild.id;
-    const cfg = inviteTrackingSettings[id] || { enabled: false, channelId: null, title: "<:vm_announce:1581298965343899698> Member Invite Tracked", message: "**{user}** joined **{server}**!\n\n**Invited by:** {inviter}\n**Invite code:** {code}\n**Invite uses:** {uses}\n**Member count:** {count}" };
-    if (sub === "channel") {
-      const ch = message.mentions.channels.first();
-      if (!ch || !ch.isTextBased() || !ch.isSendable()) return message.reply("Usage: !invite tracking channel #channel");
-      cfg.channelId = ch.id; inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
-      return message.reply("Invite tracking channel saved: " + ch + ".");
-    }
-    if (sub === "on" || sub === "off") {
-      if (sub === "on" && !cfg.channelId) return message.reply("Set a channel first with !invite tracking channel #channel.");
-      cfg.enabled = sub === "on"; inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
-      return message.reply("Invite tracking is now " + sub.toUpperCase() + ".");
-    }
-    if (sub === "title" || sub === "message") {
-      const value = message.content.trim().split(/\s+/).slice(3).join(" ");
-      if (!value) return message.reply("Add custom text after !invite tracking " + sub + ".");
-      cfg[sub] = value.slice(0, sub === "title" ? 256 : 4000);
-      inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
-      return message.reply("Invite tracking " + sub + " template saved.");
-    }
-    if (sub === "test") {
-      if (!cfg.channelId) return message.reply("Set a channel first with !invite tracking channel #channel.");
-      inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
+    const id = message.guild.id;
+    const action = (args[1] || "").toLowerCase();
+    if (action === "info" || action === "stats") {
+      const target = message.mentions.users.first() || message.author;
       try {
-        await sendInviteTrackingMessage(message.guild, message.member, { code: "TESTCODE", uses: 1, inviterId: message.author.id, inviterName: message.author.tag }, true);
-        return message.reply("Invite tracking test message sent to <#" + cfg.channelId + ">.");
-      } catch (error) { return message.reply("Test failed: " + (error?.message || "Check bot permissions.")); }
+        const stats = await getCurrentInviteStats(message.guild);
+        const found = stats.find(item => item.user.id === target.id);
+        return message.reply({ embeds: [embed("<:1stplace:1581299164925665381> Invite Stats • " + target.username, "**Current invite uses:** " + (found?.uses || 0) + "\n**Active invite codes:** " + (found?.codes || 0) + "\n\nCounts are read from currently available Discord invite codes; deleted or expired invite links cannot be counted.")] });
+      } catch (error) {
+        return message.reply({ embeds: [embed("Invite stats unavailable", "I could not read invite usage. The bot needs Manage Server permission to fetch server invites.\n" + String(error.message || error).slice(0, 300))] });
+      }
     }
-    if (sub === "status") return message.reply("Invite tracking: " + (cfg.enabled ? "ON" : "OFF") + "\nChannel: " + (cfg.channelId ? "<#" + cfg.channelId + ">" : "Not set") + ".");
-    return message.reply("Invite Tracking Setup\n!invite tracking channel #channel\n!invite tracking on/off\n!invite tracking title <text>\n!invite tracking message <text>\n!invite tracking test\n!invite tracking status\nPlaceholders: {user}, {username}, {inviter}, {invitername}, {code}, {uses}, {server}, {count}.");
+    if (action === "leaderboard") {
+      try {
+        const stats = (await getCurrentInviteStats(message.guild)).filter(item => item.uses > 0).slice(0, 10);
+        const body = stats.length ? stats.map((item, index) => "**" + (index + 1) + ".** <@" + item.user.id + "> — **" + item.uses + "** uses (" + item.codes + " codes)").join("\n") : "No active invite uses were found.";
+        return message.reply({ embeds: [embed("<:1stplace:1581299164925665381> Invite Leaderboard", body + "\n\nCounts are based on current invite-code usage.")] });
+      } catch (error) {
+        return message.reply({ embeds: [embed("Invite leaderboard unavailable", "I could not read server invites. Check the bot's Manage Server permission.\n" + String(error.message || error).slice(0, 300))] });
+      }
+    }
+    if (action === "tracking") {
+      if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Manage Server permission required to configure invite tracking.")] });
+      const sub = (args[2] || "").toLowerCase();
+      const cfg = inviteTrackingSettings[id] || { enabled: false, channelId: null, title: "<:vm_announce:1581298965343899698> Member Invite Tracked", message: "**{user}** joined **{server}**!\n\n**Invited by:** {inviter}\n**Invite code:** {code}\n**Invite uses:** {uses}\n**Member count:** {count}" };
+      if (sub === "channel") {
+        const ch = message.mentions.channels.first();
+        if (!ch || !ch.isTextBased() || !ch.isSendable()) return message.reply("Usage: !invite tracking channel #channel");
+        cfg.channelId = ch.id; inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
+        return message.reply("Invite tracking channel saved: " + ch + ".");
+      }
+      if (sub === "on" || sub === "off") {
+        if (sub === "on" && !cfg.channelId) return message.reply("Set a channel first with !invite tracking channel #channel.");
+        cfg.enabled = sub === "on"; inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
+        return message.reply("Invite tracking is now " + sub.toUpperCase() + ".");
+      }
+      if (sub === "title" || sub === "message") {
+        const value = message.content.trim().split(/\s+/).slice(3).join(" ");
+        if (!value) return message.reply("Add custom text after !invite tracking " + sub + ".");
+        cfg[sub] = value.slice(0, sub === "title" ? 256 : 4000);
+        inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
+        return message.reply("Invite tracking " + sub + " template saved.");
+      }
+      if (sub === "test") {
+        if (!cfg.channelId) return message.reply("Set a channel first with !invite tracking channel #channel.");
+        inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
+        try {
+          await sendInviteTrackingMessage(message.guild, message.member, { code: "TESTCODE", uses: 1, inviterId: message.author.id, inviterName: message.author.tag }, true);
+          return message.reply("Invite tracking test message sent to <#" + cfg.channelId + ">.");
+        } catch (error) { return message.reply("Test failed: " + (error?.message || "Check bot permissions.")); }
+      }
+      if (sub === "status") return message.reply("Invite tracking: " + (cfg.enabled ? "ON" : "OFF") + "\nChannel: " + (cfg.channelId ? "<#" + cfg.channelId + ">" : "Not set") + ".");
+      return message.reply("Invite tracking setup:\n!invite tracking channel #channel\n!invite tracking on/off\n!invite tracking title <text>\n!invite tracking message <text>\n!invite tracking test\n!invite tracking status");
+    }
+    return message.reply("Invite commands:\n!invite info @member\n!invite leaderboard\n!invite tracking channel #channel\n!invite tracking on/off\n!invite tracking title <text>\n!invite tracking message <text>\n!invite tracking test\n!invite tracking status");
   }
 
   if (command === "!welcome") {
@@ -2407,6 +2450,22 @@ const commands = [
       new SlashCommandBuilder().setName("afkvc").setDescription("Keep the bot in your current voice channel").addStringOption(o => o.setName("action").setDescription("Select action").setRequired(true).addChoices({name:"set",value:"set"},{name:"status",value:"status"},{name:"off",value:"off"})),
       new SlashCommandBuilder().setName("ai").setDescription("Enable or disable AI chat").addStringOption(o => o.setName("action").setDescription("Turn AI on or off").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"})),
 
+      new SlashCommandBuilder().setName("server").setDescription("View server icon and information")
+        .addSubcommand(sc => sc.setName("icon").setDescription("Show this server's icon"))
+        .addSubcommand(sc => sc.setName("info").setDescription("Show server information")),
+      new SlashCommandBuilder().setName("offline").setDescription("Publish and manage planned Zoya Bot downtime")
+        .addSubcommand(sc => sc.setName("announce").setDescription("Publish a planned offline notice")
+          .addStringOption(o => o.setName("start_in").setDescription("Time until downtime starts, e.g. 10m").setRequired(true).setMaxLength(16))
+          .addStringOption(o => o.setName("duration").setDescription("Expected downtime length, e.g. 30m").setRequired(true).setMaxLength(16))
+          .addStringOption(o => o.setName("reason").setDescription("Reason for downtime").setRequired(true).setMaxLength(1000)))
+        .addSubcommand(sc => sc.setName("status").setDescription("Show the planned downtime"))
+        .addSubcommand(sc => sc.setName("cancel").setDescription("Cancel the planned downtime"))
+        .addSubcommand(sc => sc.setName("channel").setDescription("Set announcement channel").addChannelOption(o => o.setName("channel").setDescription("Announcement channel").setRequired(true))),
+      new SlashCommandBuilder().setName("maintenance").setDescription("Publish maintenance status announcements")
+        .addSubcommand(sc => sc.setName("start").setDescription("Announce maintenance start").addStringOption(o => o.setName("reason").setDescription("Reason for maintenance").setRequired(false).setMaxLength(1500)))
+        .addSubcommand(sc => sc.setName("status").setDescription("Show maintenance status"))
+        .addSubcommand(sc => sc.setName("end").setDescription("Announce maintenance completion"))
+        .addSubcommand(sc => sc.setName("channel").setDescription("Set announcement channel").addChannelOption(o => o.setName("channel").setDescription("Announcement channel").setRequired(true))),
       new SlashCommandBuilder().setName("invite").setDescription("Configure invite tracking")
         .addSubcommandGroup(g => g.setName("tracking").setDescription("Invite tracking settings")
           .addSubcommand(sc => sc.setName("channel").setDescription("Choose the invite tracking channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true)))
@@ -2415,7 +2474,10 @@ const commands = [
           .addSubcommand(sc => sc.setName("title").setDescription("Customize invite embed title").addStringOption(o => o.setName("text").setDescription("Title template").setRequired(true).setMaxLength(256)))
           .addSubcommand(sc => sc.setName("message").setDescription("Customize invite message").addStringOption(o => o.setName("text").setDescription("Message template").setRequired(true).setMaxLength(4000)))
           .addSubcommand(sc => sc.setName("test").setDescription("Send a test invite tracking message"))
-          .addSubcommand(sc => sc.setName("status").setDescription("Show invite tracking settings"))),
+          .addSubcommand(sc => sc.setName("status").setDescription("Show invite tracking settings")))
+        .addSubcommandGroup(g => g.setName("stats").setDescription("Member invite statistics")
+          .addSubcommand(sc => sc.setName("info").setDescription("Show invite usage for a member").addUserOption(o => o.setName("user").setDescription("Member to inspect").setRequired(true)))
+          .addSubcommand(sc => sc.setName("leaderboard").setDescription("Show the invite usage leaderboard"))),
       new SlashCommandBuilder().setName("welcome").setDescription("Customize the server welcome message")
         .addSubcommand(sc => sc.setName("on").setDescription("Enable welcome messages"))
         .addSubcommand(sc => sc.setName("off").setDescription("Disable welcome messages"))
@@ -2765,10 +2827,100 @@ client.on("interactionCreate", async interaction => {
     catch(e){afkChannels.delete(guild.id);saveAfkChannels();return interaction.editReply("AFK voice failed: "+(e.message||"Check permissions."));}
   }
 
-  if (command === "invite") {
+  if (command === "server") {
+    const sub = interaction.options.getSubcommand();
+    if (sub === "icon") {
+      const icon = guild.iconURL({ extension: "png", size: 1024 });
+      if (!icon) return interaction.reply({ embeds: [embed("Server icon unavailable", "This server has no custom icon.")], ephemeral: true });
+      return interaction.reply({ embeds: [embed("<:discord:1581994416183181372> " + guild.name + " • Server Icon", "Server icon preview.").setImage(icon)] });
+    }
+    const owner = await guild.fetchOwner().catch(() => null);
+    return interaction.reply({ embeds: [makeServerInfoEmbed(guild, owner)] });
+  }
+  if (command === "offline") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "Manage Server permission required.", ephemeral: true });
-    const group = interaction.options.getSubcommandGroup(), sub = interaction.options.getSubcommand();
-    if (group !== "tracking") return interaction.reply({ content: "Use /invite tracking.", ephemeral: true });
+    const sub = interaction.options.getSubcommand();
+    const cfg = getAnnouncementSettings(guild.id);
+    if (sub === "channel") {
+      const ch = interaction.options.getChannel("channel", true);
+      if (!ch.isTextBased() || !ch.isSendable()) return interaction.reply({ content: "Choose a sendable text channel.", ephemeral: true });
+      cfg.channelId = ch.id; saveAnnouncementSettings();
+      return interaction.reply({ content: "Offline and maintenance announcement channel saved: " + ch + ".", ephemeral: true });
+    }
+    if (sub === "announce") {
+      const startDelay = parseTimeSpan(interaction.options.getString("start_in", true));
+      const duration = parseTimeSpan(interaction.options.getString("duration", true));
+      const reason = interaction.options.getString("reason", true).trim();
+      if (!startDelay || !duration) return interaction.reply({ content: "Use time values such as 1m, 10m, 2h, or 1d. Minimum is 1 minute.", ephemeral: true });
+      cfg.channelId = cfg.channelId || interaction.channelId;
+      cfg.offline = { startAt: Date.now() + startDelay, durationMs: duration, reason: reason.slice(0, 1000), createdBy: interaction.user.id, createdAt: Date.now() };
+      saveAnnouncementSettings();
+      try {
+        const channel = await resolveAnnouncementChannel(guild, cfg, interaction.channel);
+        const posted = await channel.send({ embeds: [makeOfflineAnnouncementEmbed(cfg.offline)], allowedMentions: { parse: [] } });
+        cfg.offline.messageId = posted.id; saveAnnouncementSettings();
+        return interaction.reply({ content: "Planned offline notice posted in " + channel + ". Starts <t:" + Math.floor(cfg.offline.startAt / 1000) + ":R>; expected duration " + describeTimeSpan(duration) + ".", ephemeral: true });
+      } catch (error) { return interaction.reply({ content: "Announcement failed: " + String(error.message || error).slice(0, 500), ephemeral: true }); }
+    }
+    if (sub === "status") return interaction.reply({ embeds: [cfg.offline ? makeOfflineAnnouncementEmbed(cfg.offline) : embed("No planned downtime", "There is no upcoming offline notice.")], ephemeral: true });
+    if (!cfg.offline) return interaction.reply({ content: "There is no planned offline notice to cancel.", ephemeral: true });
+    const previous = cfg.offline; cfg.offline = null; saveAnnouncementSettings();
+    try {
+      const channel = await resolveAnnouncementChannel(guild, cfg, interaction.channel);
+      await channel.send({ embeds: [embed("<:green_check:1581300414131867779> Planned downtime cancelled", "The previous offline plan has been cancelled.\nReason: " + String(previous.reason || "Not specified").slice(0, 800))], allowedMentions: { parse: [] } });
+    } catch (error) { console.warn("[OFFLINE ANNOUNCE] Cancellation notice failed:", error.message || error); }
+    return interaction.reply({ content: "Planned offline notice cancelled.", ephemeral: true });
+  }
+  if (command === "maintenance") {
+    if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "Manage Server permission required.", ephemeral: true });
+    const sub = interaction.options.getSubcommand();
+    const cfg = getAnnouncementSettings(guild.id);
+    if (sub === "channel") {
+      const ch = interaction.options.getChannel("channel", true);
+      if (!ch.isTextBased() || !ch.isSendable()) return interaction.reply({ content: "Choose a sendable text channel.", ephemeral: true });
+      cfg.channelId = ch.id; saveAnnouncementSettings();
+      return interaction.reply({ content: "Offline and maintenance announcement channel saved: " + ch + ".", ephemeral: true });
+    }
+    if (sub === "start") {
+      if (cfg.maintenance?.active) return interaction.reply({ content: "Maintenance is already active.", ephemeral: true });
+      const reason = interaction.options.getString("reason") || "Scheduled system maintenance";
+      cfg.channelId = cfg.channelId || interaction.channelId;
+      cfg.maintenance = { active: true, reason: reason.slice(0, 1500), startedAt: Date.now(), startedBy: interaction.user.id };
+      saveAnnouncementSettings();
+      try {
+        const channel = await resolveAnnouncementChannel(guild, cfg, interaction.channel);
+        await channel.send({ embeds: [makeMaintenanceEmbed(true, cfg.maintenance.reason, cfg.maintenance.startedAt)], allowedMentions: { parse: [] } });
+        return interaction.reply({ content: "Maintenance-start announcement posted in " + channel + ".", ephemeral: true });
+      } catch (error) { return interaction.reply({ content: "Announcement failed: " + String(error.message || error).slice(0, 500), ephemeral: true }); }
+    }
+    if (sub === "status") return interaction.reply({ embeds: [cfg.maintenance ? makeMaintenanceEmbed(cfg.maintenance.active, cfg.maintenance.reason, cfg.maintenance.startedAt) : embed("Maintenance status", "No maintenance session has been recorded.")], ephemeral: true });
+    if (!cfg.maintenance?.active) return interaction.reply({ content: "Maintenance is not active.", ephemeral: true });
+    const previous = cfg.maintenance; cfg.maintenance = { ...previous, active: false, endedAt: Date.now() }; saveAnnouncementSettings();
+    try {
+      const channel = await resolveAnnouncementChannel(guild, cfg, interaction.channel);
+      await channel.send({ embeds: [makeMaintenanceEmbed(false, previous.reason, previous.startedAt)], allowedMentions: { parse: [] } });
+    } catch (error) { console.warn("[MAINTENANCE] Completion notice failed:", error.message || error); }
+    return interaction.reply({ content: "Maintenance marked complete and announcement sent.", ephemeral: true });
+  }
+  if (command === "invite") {
+    const group = interaction.options.getSubcommandGroup();
+    const sub = interaction.options.getSubcommand();
+    if (group === "stats") {
+      try {
+        const stats = await getCurrentInviteStats(guild);
+        if (sub === "info") {
+          const user = interaction.options.getUser("user", true);
+          const found = stats.find(item => item.user.id === user.id);
+          return interaction.reply({ embeds: [embed("<:1stplace:1581299164925665381> Invite Stats • " + user.username,
+            "**Current invite uses:** " + (found?.uses || 0) + "\n**Active invite codes:** " + (found?.codes || 0) + "\n\nCounts come from currently available Discord invite codes; deleted or expired invite links cannot be counted.")], ephemeral: true });
+        }
+        const top = stats.filter(item => item.uses > 0).slice(0, 10);
+        const body = top.length ? top.map((item, index) => "**" + (index + 1) + ".** <@" + item.user.id + "> — **" + item.uses + "** uses (" + item.codes + " codes)").join("\n") : "No active invite uses were found.";
+        return interaction.reply({ embeds: [embed("<:1stplace:1581299164925665381> Invite Leaderboard", body + "\n\nCounts are based on current invite-code usage.")], ephemeral: true });
+      } catch (error) { return interaction.reply({ content: "Invite stats unavailable. The bot needs Manage Server permission to fetch invites. " + String(error.message || error).slice(0, 250), ephemeral: true }); }
+    }
+    if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "Manage Server permission required for invite tracking settings.", ephemeral: true });
+    if (group !== "tracking") return interaction.reply({ content: "Use /invite tracking or /invite stats.", ephemeral: true });
     const cfg = inviteTrackingSettings[guild.id] || { enabled: false, channelId: null, title: "<:vm_announce:1581298965343899698> Member Invite Tracked", message: "**{user}** joined **{server}**!\n\n**Invited by:** {inviter}\n**Invite code:** {code}\n**Invite uses:** {uses}\n**Member count:** {count}" };
     if (sub === "channel") {
       const ch = interaction.options.getChannel("channel", true);
@@ -2797,7 +2949,6 @@ client.on("interactionCreate", async interaction => {
     }
     if (sub === "status") return interaction.reply({ content: "Invite tracking: " + (cfg.enabled ? "ON" : "OFF") + "\nChannel: " + (cfg.channelId ? "<#" + cfg.channelId + ">" : "Not set") + ".", ephemeral: true });
   }
-
   if (command === "welcome") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
     const sub = interaction.options.getSubcommand();
