@@ -1281,11 +1281,12 @@ client.on("messageCreate", async message => {
         const searchQuery = isSpotifySearch ? "spsearch:" + query.slice(8).trim() : query;
         const result = await player.search({ query: searchQuery }, message.author);
         if (!result?.tracks?.length) return message.reply({ embeds: [embed("No results", "No playable tracks found. If this is a Spotify link, LavaSrc must be enabled on the Lavalink server.")] });
-        const isPlaylist = String(result.loadType || "").toLowerCase().includes("playlist") || Boolean(result.playlistInfo?.name);
-        const tracks = isPlaylist ? result.tracks : [result.tracks[0]];
-        await player.queue.add(tracks);
-        if (!player.playing && !player.paused) await player.play();
-        return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Added to music queue", tracks.length + " track(s) added via Lavalink.\n**First:** " + tracks[0].info.title)] });
+        const track = result.tracks[0];
+        // Direct playback: replace the current track instead of adding to a queue.
+        if (player.playing || player.paused || player.queue.current) await player.stopPlaying(true, false);
+        await player.queue.add(track);
+        await player.play();
+        return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Now Playing", "**" + track.info.title + "**\nQueue is disabled; this track starts immediately.")] });
       } catch (error) {
         console.error("[LAVALINK MUSIC]", error);
         return message.reply({ embeds: [embed("Music error", error.message || "Could not load this track. Check Lavalink and voice permissions.")] });
@@ -1297,17 +1298,11 @@ client.on("messageCreate", async message => {
     if (sub === "resume") { if (!player.paused) return message.reply({ embeds: [embed("Not paused", "Playback is not paused.")] }); await player.resume(); return message.reply({ embeds: [embed("Resumed", "Playback resumed.")] }); }
     if (sub === "skip") { if (!player.queue.current) return message.reply({ embeds: [embed("Nothing playing", "Nothing to skip.")] }); await player.skip(); return message.reply({ embeds: [embed("Skipped", "Moving to the next track.")] }); }
     if (sub === "stop") { await player.stopPlaying(true, false); await player.disconnect(); return message.reply({ embeds: [embed("Stopped", "Playback stopped, queue cleared, and I left voice.")] }); }
-    if (sub === "queue") {
-      const current = player.queue.current;
-      const upcoming = player.queue.tracks || [];
-      const lines = [current ? "▶ **" + current.info.title + "**" : "Nothing playing", ...upcoming.slice(0, 15).map((t, i) => (i + 1) + ". " + t.info.title)];
-      return message.reply({ embeds: [embed("Music Queue", lines.join("\n").slice(0, 3900))] });
-    }
+    if (sub === "queue" || sub === "shuffle") return message.reply({ embeds: [embed("Queue Disabled", "Zoya uses direct playback. Use !music play <song> to replace the current track.")] });
     if (sub === "nowplaying" || sub === "np") {
       const track = player.queue.current;
       return message.reply({ embeds: [embed("Now Playing", track ? "**" + track.info.title + "**" + (track.info.uri ? "\n" + track.info.uri : "") : "Nothing is playing.")] });
     }
-    if (sub === "shuffle") { await player.queue.shuffle(); return message.reply({ embeds: [embed("Queue shuffled", "Your upcoming tracks have been shuffled.")] }); }
     if (sub === "loop") {
       const mode = (args[2] || "off").toLowerCase();
       if (!["off", "track", "queue"].includes(mode)) return message.reply({ embeds: [embed("Loop", "Use `!music loop off|track|queue`.")] });
@@ -1384,13 +1379,6 @@ client.on("messageCreate", async message => {
 
 
 client.once("ready", async () => {
-  try {
-    await client.lavalink.init({ ...client.user });
-    console.log("[LAVALINK] Manager initialized for", client.user.tag);
-  } catch (error) {
-    console.error("[LAVALINK] Manager initialization failed:", error);
-  }
-
   try {
     const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
     const commands = [
@@ -1489,7 +1477,7 @@ client.on("interactionCreate", async interaction => {
       "`!team kick @user` / `!team rename [NAME]` / `!team delete`\n" +
       "`!teamsetup` — Create team channels (Admin)\n\n" +
       "<a:minecreft:1581298392271691919> **VOICE & MUSIC**\n" +
-      "`!music play <song / YouTube URL / Spotify URL>` — Play music\n`!music pause` / `!music resume` / `!music skip` / `!music stop`\n`!music queue` / `!music nowplaying` / `!music shuffle`\n`!music loop off|track|queue` / `!music volume 0-100`\n\n" +
+      "`!music play <song / YouTube URL / Spotify URL>` — Play music\n`!music pause` / `!music resume` / `!music skip` / `!music stop`\n`!music nowplaying`\n`!music loop off|track|queue` / `!music volume 0-100`\n\n" +
       "<:vm_announce:1581298965343899698> [Support Server](https://discord.gg/GXZwVcZQ3c)"
     )
     .setFooter({ text: "Zoya Bot • Only /help is a slash command" })
