@@ -13,6 +13,10 @@ let giveaways = {};
 try { giveaways = JSON.parse(fs.readFileSync(FILE, "utf8")); } catch (_) {}
 const timers = new Map();
 
+function zoyaEmbed(embed) {
+  return embed.setFooter({ text: "Zoya Bot" });
+}
+
 function save() {
   fs.writeFileSync(FILE, JSON.stringify(giveaways, null, 2));
 }
@@ -25,7 +29,7 @@ function parseDuration(value) {
   return ms > 0 && ms <= 30 * 86400000 ? ms : 0;
 }
 function makeEmbed(g, ended = false, cancelled = false) {
-  const e = new EmbedBuilder()
+  const e = zoyaEmbed(new EmbedBuilder())
     .setColor(cancelled ? 0x747F8D : ended ? 0x5865F2 : 0x2ECC71)
     .setTitle(g.title)
     .setDescription(g.description)
@@ -34,7 +38,7 @@ function makeEmbed(g, ended = false, cancelled = false) {
       { name: "Winners", value: String(g.winnerCount), inline: true },
       { name: "Entries", value: String(g.entries.length), inline: true }
     )
-    .setFooter({ text: "Eᴍᴘʏʀᴇ Bot • Giveaway ID: " + g.id });
+    .setFooter({ text: "Zoya Bot • Giveaway ID: " + g.id });
   if (cancelled) e.addFields({ name: "Status", value: "CANCELLED" });
   else if (ended) {
     e.addFields({ name: "Status", value: "ENDED" });
@@ -86,7 +90,7 @@ async function finish(client, g, reroll = false) {
   const channel = await updateMessage(client, g, true, false);
   if (channel) {
     const winners = g.winnerIds.length ? g.winnerIds.map(id => "<@" + id + ">").join(", ") : "No valid entries.";
-    await channel.send({ embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle(reroll ? "Giveaway rerolled" : "Giveaway ended").setDescription("**Prize:** " + g.prize + "\n**Winner(s):** " + winners)] }).catch(() => {});
+    await channel.send({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0x5865F2).setTitle(reroll ? "Giveaway rerolled" : "Giveaway ended").setDescription("**Prize:** " + g.prize + "\n**Winner(s):** " + winners)] }).catch(() => {});
   }
   return { winners: g.winnerIds };
 }
@@ -107,7 +111,7 @@ async function handleGiveawayCommand(message, client) {
   const isAdmin = message.member.permissions.has(PermissionsBitField.Flags.ManageGuild) ||
     message.member.permissions.has(PermissionsBitField.Flags.Administrator);
   if (sub === "help") {
-    await message.reply({ embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle("Giveaway Commands").setDescription(
+    await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0x5865F2).setTitle("Giveaway Commands").setDescription(
       "`!giveaway start <duration> <winners> <prize> | <title> | <description> | #channel`\n" +
       "`!giveaway end <giveaway-id>`\n`!giveaway reroll <giveaway-id>`\n" +
       "`!giveaway cancel <giveaway-id>`\n`!giveaway list`\n\n" +
@@ -118,13 +122,13 @@ async function handleGiveawayCommand(message, client) {
   }
   if (sub === "list") {
     const active = Object.values(giveaways).filter(g => g.guildId === message.guild.id && !g.ended && !g.cancelled);
-    await message.reply({ embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle("Active Giveaways").setDescription(
+    await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0x5865F2).setTitle("Active Giveaways").setDescription(
       active.length ? active.map(g => "**" + g.title + "** — " + g.prize + " • " + g.entries.length + " entries • ID: `" + g.id + "`").join("\n") : "There are no active giveaways."
-    ).setFooter({ text: "Eᴍᴘʏʀᴇ Bot" })] }).catch(() => {});
+    ).setFooter({ text: "Zoya Bot" })] }).catch(() => {});
     return true;
   }
   if (!isAdmin) {
-    await message.reply({ embeds: [new EmbedBuilder().setColor(0xED4245).setTitle("Permission denied").setDescription("You need **Manage Server** or **Administrator** to manage giveaways.")] }).catch(() => {});
+    await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0xED4245).setTitle("Permission denied").setDescription("You need **Manage Server** or **Administrator** to manage giveaways.")] }).catch(() => {});
     return true;
   }
   if (sub === "start") {
@@ -139,7 +143,7 @@ async function handleGiveawayCommand(message, client) {
     const channelMention = parts[2]?.match(/^<#(\d+)>$/);
     const channel = channelMention ? await message.guild.channels.fetch(channelMention[1]).catch(() => null) : message.channel;
     if (!duration || !Number.isInteger(winnerCount) || winnerCount < 1 || winnerCount > 20 || !prize || !title || !description || !channel?.isTextBased() || !channel.isSendable()) {
-      await message.reply({ embeds: [new EmbedBuilder().setColor(0xED4245).setTitle("Giveaway setup format").setDescription(
+      await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0xED4245).setTitle("Giveaway setup format").setDescription(
         "`!giveaway start 2h 1 Minecraft Rank | CUSTOM TITLE | CUSTOM DESCRIPTION | #giveaways`\n" +
         "The channel section is optional. Duration: seconds, minutes, hours or days; maximum 30 days. Winners: 1–20."
       )] }).catch(() => {});
@@ -149,31 +153,31 @@ async function handleGiveawayCommand(message, client) {
     const g = { id, guildId: message.guild.id, channelId: channel.id, messageId: null, prize, title: title.slice(0, 256), description: description.slice(0, 4000), winnerCount, entries: [], endsAt: Date.now() + duration, ended: false, cancelled: false, winnerIds: [] };
     const sent = await channel.send({ embeds: [makeEmbed(g)], components: [row(g)] }).catch(() => null);
     if (!sent) {
-      await message.reply({ embeds: [new EmbedBuilder().setColor(0xED4245).setTitle("Giveaway could not start").setDescription("Check the bot's Send Messages and Embed Links permissions in that channel.")] }).catch(() => {});
+      await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0xED4245).setTitle("Giveaway could not start").setDescription("Check the bot's Send Messages and Embed Links permissions in that channel.")] }).catch(() => {});
       return true;
     }
     g.messageId = sent.id;
     giveaways[id] = g;
     save();
     schedule(client, g);
-    await message.reply({ embeds: [new EmbedBuilder().setColor(0x2ECC71).setTitle("Giveaway started").setDescription("Posted in " + channel + "\n**Title:** " + g.title + "\n**Giveaway ID:** `" + id + "`")] }).catch(() => {});
+    await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0x2ECC71).setTitle("Giveaway started").setDescription("Posted in " + channel + "\n**Title:** " + g.title + "\n**Giveaway ID:** `" + id + "`")] }).catch(() => {});
     return true;
   }
   const id = args[2];
   const g = giveaways[id];
   if (!g || g.guildId !== message.guild.id) {
-    await message.reply({ embeds: [new EmbedBuilder().setColor(0xED4245).setTitle("Giveaway not found").setDescription("Use `!giveaway list` to view active giveaway IDs.")] }).catch(() => {});
+    await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0xED4245).setTitle("Giveaway not found").setDescription("Use `!giveaway list` to view active giveaway IDs.")] }).catch(() => {});
     return true;
   }
   if (sub === "end" || sub === "reroll") {
     const result = await finish(client, g, sub === "reroll");
-    if (result.error) await message.reply({ embeds: [new EmbedBuilder().setColor(0xED4245).setTitle("Giveaway action failed").setDescription(result.error)] }).catch(() => {});
-    else await message.reply({ embeds: [new EmbedBuilder().setColor(0x2ECC71).setTitle(sub === "reroll" ? "Winner rerolled" : "Giveaway ended").setDescription(result.winners.length ? result.winners.map(uid => "<@" + uid + ">").join(", ") : "No eligible entries.")] }).catch(() => {});
+    if (result.error) await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0xED4245).setTitle("Giveaway action failed").setDescription(result.error)] }).catch(() => {});
+    else await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0x2ECC71).setTitle(sub === "reroll" ? "Winner rerolled" : "Giveaway ended").setDescription(result.winners.length ? result.winners.map(uid => "<@" + uid + ">").join(", ") : "No eligible entries.")] }).catch(() => {});
     return true;
   }
   if (sub === "cancel") {
     if (g.ended || g.cancelled) {
-      await message.reply({ embeds: [new EmbedBuilder().setColor(0xED4245).setTitle("Giveaway is already closed").setDescription("This giveaway has already ended or been cancelled.")] }).catch(() => {});
+      await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0xED4245).setTitle("Giveaway is already closed").setDescription("This giveaway has already ended or been cancelled.")] }).catch(() => {});
       return true;
     }
     g.cancelled = true;
@@ -181,10 +185,10 @@ async function handleGiveawayCommand(message, client) {
     timers.delete(g.id);
     save();
     await updateMessage(client, g, false, true);
-    await message.reply({ embeds: [new EmbedBuilder().setColor(0x2ECC71).setTitle("Giveaway cancelled").setDescription("Giveaway `" + g.id + "` was cancelled.")] }).catch(() => {});
+    await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0x2ECC71).setTitle("Giveaway cancelled").setDescription("Giveaway `" + g.id + "` was cancelled.")] }).catch(() => {});
     return true;
   }
-  await message.reply({ embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle("Giveaway Commands").setDescription("Use `!giveaway help` to view all commands.")] }).catch(() => {});
+  await message.reply({ embeds: [zoyaEmbed(new EmbedBuilder()).setColor(0x5865F2).setTitle("Giveaway Commands").setDescription("Use `!giveaway help` to view all commands.")] }).catch(() => {});
   return true;
 }
 async function handleGiveawayButton(interaction, client) {
