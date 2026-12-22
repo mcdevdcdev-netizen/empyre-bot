@@ -93,7 +93,7 @@ client.lavalink.on("trackError", async (player, failedTrack, payload) => {
   if (title && !musicFallbackGuilds.has(player.guildId)) {
     musicFallbackGuilds.add(player.guildId);
     const searchText = (author + " " + title).trim();
-    for (const source of ["dzsearch:", "scsearch:", "ytsearch:"]) {
+    for (const source of ["scsearch:", "ytsearch:"]) {
       try {
         const fallback = await player.search({ query: source + searchText }, failedTrack?.requester || null);
         const fallbackTrack = fallback?.tracks?.find(item => item?.info?.identifier !== failedTrack?.info?.identifier);
@@ -1335,7 +1335,7 @@ client.on("messageCreate", async message => {
                 if (spotifyTitle) {
                   const spotifySearch = (spotifyArtist + " " + spotifyTitle).trim();
                   console.log("[MUSIC] Spotify playable-provider lookup:", spotifySearch);
-                  for (const source of ["dzsearch:", "ytsearch:", "scsearch:"]) {
+                  for (const source of ["scsearch:", "ytsearch:"]) {
                     try {
                       const candidate = await player.search({ query: source + spotifySearch }, message.author);
                       if (candidate?.tracks?.length) {
