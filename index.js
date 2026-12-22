@@ -1759,7 +1759,7 @@ async function setZoyaAutoMod(guild, enabled) {
   const definitions = [
     { name: "Zoya AutoMod • Anti Spam", triggerType: 3, actions: [{ type: 1, metadata: { customMessage: "Please avoid spam." } }] },
     { name: "Zoya AutoMod • Anti Mention Spam", triggerType: 5, triggerMetadata: { mentionTotalLimit: 5, mentionRaidProtectionEnabled: true }, actions: [{ type: 1, metadata: { customMessage: "Too many mentions in one message." } }] },
-    { name: "Zoya AutoMod • Anti Links", triggerType: 1, triggerMetadata: { regexPatterns: ["(?i)https?://\\\\S+", "(?i)www\\\\.\\\\S+"] }, actions: [{ type: 1, metadata: { customMessage: "Links are not allowed in this server." } }] },
+    { name: "Zoya AutoMod • Anti Links", triggerType: 1, triggerMetadata: { regexPatterns: ["(?i)https?://\\S+", "(?i)www\\.\\S+"] }, actions: [{ type: 1, metadata: { customMessage: "Links are not allowed in this server." } }] },
     { name: "Zoya AutoMod • Anti Bad Words", triggerType: 1, triggerMetadata: { keywordFilter: ["fuck", "fucking", "shit", "bullshit", "bitch", "bastard", "asshole", "motherfucker", "madarchod", "behenchod", "bhenchod", "chutiya", "gaand", "randi", "harami"] }, actions: [{ type: 1, metadata: { customMessage: "Please keep the chat respectful. Bad language is not allowed." } }] },
     { name: "Zoya AutoMod • Anti Scam", triggerType: 1, triggerMetadata: { keywordFilter: ["free nitro", "discord gift", "steam gift card"] }, actions: [{ type: 1, metadata: { customMessage: "This message matched a scam-related keyword filter." } }] }
   ];
