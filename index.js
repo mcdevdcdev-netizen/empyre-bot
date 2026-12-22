@@ -296,7 +296,7 @@ async function sendTicketCategoryPicker(channel) {
       { label: "General Question", value: "general", description: "Other questions and help", emoji: { id: "1581299095882961006", name: "sm_thumbsdown" } },
       { label: "Other", value: "other", description: "Something not listed above", emoji: { id: "1581299164925665381", name: "1stplace" } }
     );
-  await channel.send({ embeds: [ticketEmbed("🤖 Zoya AI Ticket Agent", "Please choose what you need help with. I will guide you step by step.")], components: [new ActionRowBuilder().addComponents(menu)] });
+  await channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya AI Ticket Agent", "Please choose what you need help with. I will guide you step by step.")], components: [new ActionRowBuilder().addComponents(menu)] });
 }
 async function runTicketAgent(message, category) {
   const categoryNames = { premium: "Premium purchase and activation", staff: "Staff application", bot: "Bot support and troubleshooting", general: "General support", other: "Other support request" };
@@ -1790,7 +1790,7 @@ client.on("messageCreate", async message => {
       if (!category) category = await message.guild.channels.create({ name: "Tickets", type: 4, reason: "Zoya ticket system setup" });
       ticketConfigs.set(message.guild.id, { categoryId: category.id, supportRoleId: role.id });
       saveTicketConfigs();
-      return message.reply({ embeds: [ticketEmbed("✅ Ticket system configured", "Category: " + category.name + "\nSupport team: " + role + "\nNow run `!ticket panel` in the channel where members should open tickets.")] });
+      return message.reply({ embeds: [ticketEmbed("<:green_check:1581300414131867779> Ticket system configured", "Category: " + category.name + "\nSupport team: " + role + "\nNow run `!ticket panel` in the channel where members should open tickets.")] });
     }
     if (sub === "panel") {
       if (!isAdmin) return message.reply({ embeds: [ticketEmbed("Permission denied", "Manage Server permission is required.")] });
@@ -2164,13 +2164,13 @@ client.on("interactionCreate", async interaction => {
     if (!allowed.includes(category)) return interaction.reply({ content: "Invalid ticket category.", ephemeral: true });
     await channel.setTopic(parts.slice(0, 4).join(":") + ":" + category).catch(error => console.error("[TICKET AGENT] Could not save category:", error));
     const greetings = {
-      premium: "💎 **Premium purchase**\nI can explain the purchase process. Please tell me which server you want to upgrade and what you need to know.",
-      staff: "👮 **Staff application**\nI can guide you through the application. Tell me about your availability and previous moderation experience.",
-      bot: "🛠️ **Bot support**\nTell me which command or feature is not working and copy the exact error if one appears.",
-      general: "❓ **General support**\nPlease describe your question. I will ask follow-up questions if needed.",
-      other: "📦 **Other request**\nTell me what you need help with and I will guide you."
+      premium: "<:amethyst:1581300245575372811> **Premium purchase**\nI can explain the purchase process. Please tell me which server you want to upgrade and what you need to know.",
+      staff: "<:sm_thumbsup:1581299129219285133> **Staff application**\nI can guide you through the application. Tell me about your availability and previous moderation experience.",
+      bot: "<a:config:1581298831260254241> **Bot support**\nTell me which command or feature is not working and copy the exact error if one appears.",
+      general: "<:sm_thumbsdown:1581299095882961006> **General support**\nPlease describe your question. I will ask follow-up questions if needed.",
+      other: "<:1stplace:1581299164925665381> **Other request**\nTell me what you need help with and I will guide you."
     };
-    await interaction.reply({ embeds: [ticketEmbed("🤖 Zoya AI Ticket Agent • " + category.toUpperCase(), greetings[category])] });
+    await interaction.reply({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya AI Ticket Agent • " + category.toUpperCase(), greetings[category])] });
     return;
   }
   if (interaction.isButton() && interaction.customId.startsWith("empyre_ticket_open:")) {
