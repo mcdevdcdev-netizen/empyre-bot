@@ -8,7 +8,6 @@ const {
   StringSelectMenuBuilder,
   ButtonBuilder,
   ButtonStyle,
-  StringSelectMenuBuilder,
   REST,
   Routes,
   SlashCommandBuilder
