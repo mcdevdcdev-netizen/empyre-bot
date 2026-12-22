@@ -2116,46 +2116,38 @@ client.on("messageCreate", async message => {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
       return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "You need **Manage Server** permission.")] });
     }
-
-    if (args[1] === "on") {
-      if (!logChannels.has(message.guild.id)) {
-        return message.reply({ embeds: [embed("<a:config:1581298831260254241> Logs not configured", "First set a channel with `!logs #channel`.")] });
-      }
-      logsEnabled.add(message.guild.id);
-      logSettings[message.guild.id] = { channelId: logChannels.get(message.guild.id), enabled: true };
-      try { saveLogSettings(); } catch (error) { logsEnabled.delete(message.guild.id); return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Save failed", "Could not save log settings. Check Railway persistent storage.")] }); }
-      return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Server logs enabled", "All supported server events will be logged in <#" + logChannels.get(message.guild.id) + ">.")] });
-    }
-
-    if (args[1] === "off") {
-      logsEnabled.delete(message.guild.id);
-      logSettings[message.guild.id] = { channelId: logChannels.get(message.guild.id) || null, enabled: false };
-      try { saveLogSettings(); } catch (error) { console.error("[LOGS] Settings save failed:", error); }
-      return message.reply({ embeds: [embed("<:statusdown:1581998344547336264> Server logs disabled", "Logging has been turned off.")] });
-    }
-
-    const target = message.mentions.channels.first()
-      || message.guild.channels.cache.find(c => c.isTextBased() && c.name.toLowerCase() === args.slice(1).join("-").toLowerCase())
-      || message.guild.channels.cache.find(c => c.isTextBased() && c.name.toLowerCase() === args.slice(1).join(" ").toLowerCase());
-
-    if (target && target.isTextBased()) {
-      logChannels.set(message.guild.id, target.id);
-      logSettings[message.guild.id] = { channelId: target.id, enabled: logsEnabled.has(message.guild.id) };
-      try { saveLogSettings(); } catch (error) { logChannels.delete(message.guild.id); return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Save failed", "Could not save log channel. Check Railway persistent storage.")] }); }
-      return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Log channel saved", "Log channel: " + target + "\    if ((args[1] || "").toLowerCase() === "setup") {
+    if ((args[1] || "").toLowerCase() === "setup") {
       try {
         const result = await setupLogChannels(message.guild);
-        return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Permanent logs created", "Created category " + result.category + " with 6 separate log channels. Automatic logging is now enabled. Settings are stored on Railway's /data persistent volume.")] });
+        return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Permanent logs created", "Created category " + result.category + " with 6 separate log channels. Automatic logging is now enabled. Settings are stored on Railway /data persistent volume.")] });
       } catch (error) {
         return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Logs setup failed", String(error.message || error))] });
       }
     }
-nUse `!logs on` to enable all logs.")] });
+    if (args[1] === "on") {
+      if (!logChannels.has(message.guild.id)) return message.reply({ embeds: [embed("<a:config:1581298831260254241> Logs not configured", "First run !logs setup or set a channel with !logs #channel.")] });
+      logsEnabled.add(message.guild.id);
+      logSettings[message.guild.id] = { ...(logSettings[message.guild.id] || {}), channelId: logChannels.get(message.guild.id), enabled: true };
+      try { saveLogSettings(); } catch (error) { logsEnabled.delete(message.guild.id); return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Save failed", "Could not save log settings to persistent storage.")] }); }
+      return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Server logs enabled", "Automatic logs are enabled.")] });
     }
-
-    return message.reply({ embeds: [embed("<a:config:1581298831260254241> Logs setup", "Use `!logs setup` to create the full category and channels automatically, `!logs #channel` for one channel, or `!logs on/off`.")] });
+    if (args[1] === "off") {
+      logsEnabled.delete(message.guild.id);
+      logSettings[message.guild.id] = { ...(logSettings[message.guild.id] || {}), channelId: logChannels.get(message.guild.id) || null, enabled: false };
+      try { saveLogSettings(); } catch (error) { console.error("[LOGS] Settings save failed:", error); }
+      return message.reply({ embeds: [embed("<:statusdown:1581998344547336264> Server logs disabled", "Logging has been turned off.")] });
+    }
+    const target = message.mentions.channels.first()
+      || message.guild.channels.cache.find(c => c.isTextBased() && c.name.toLowerCase() === args.slice(1).join("-").toLowerCase())
+      || message.guild.channels.cache.find(c => c.isTextBased() && c.name.toLowerCase() === args.slice(1).join(" ").toLowerCase());
+    if (target && target.isTextBased()) {
+      logChannels.set(message.guild.id, target.id);
+      logSettings[message.guild.id] = { ...(logSettings[message.guild.id] || {}), channelId: target.id, enabled: logsEnabled.has(message.guild.id) };
+      try { saveLogSettings(); } catch (error) { logChannels.delete(message.guild.id); return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Save failed", "Could not save log channel. Check Railway persistent storage.")] }); }
+      return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Log channel saved", "Log channel: " + target + "\nUse !logs on to enable logs.")] });
+    }
+    return message.reply({ embeds: [embed("<a:config:1581298831260254241> Logs setup", "Use !logs setup to create the full category and channels automatically, !logs #channel for one channel, or !logs on/off.")] });
   }
-
 
   if (command === "!ticket") {
     const sub = (args[1] || "").toLowerCase();
