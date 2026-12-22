@@ -1495,7 +1495,7 @@ client.on("messageCreate", async message => {
     const user=message.mentions.users.first();if(!user)return message.reply("Mention a member. Example: "+command+" @member reason");
     const target=await message.guild.members.fetch(user.id).catch(()=>null);if(!target)return message.reply("Member not found.");
     const me=message.guild.members.me||await message.guild.members.fetchMe();
-    if(target.id===message.guild.ownerId||target.id===message.author.id||target.id===client.user.id||target.roles.highest.position>=message.member.roles.highest.position&&message.guild.ownerId!==message.author.id||target.roles.highest.position>=me.roles.highest.position)return message.reply("Role hierarchy prevents this action.");
+    if(target.id===message.guild.ownerId||target.id===message.author.id||target.id===client.user.id||(!message.member.permissions.has(PermissionsBitField.Flags.Administrator)&&target.roles.highest.position>=message.member.roles.highest.position)||(action!=="warn"&&target.roles.highest.position>=me.roles.highest.position))return message.reply("Role hierarchy prevents this action. For timeout, my highest role must also be above the member.");
     const reason=message.content.slice(command.length).replace(/<@!?\d+>/,"").trim()||"No reason provided";
     try{
       if(action==="warn"){const file=path.join(__dirname,"moderation-warnings.json");let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}data[message.guild.id]=data[message.guild.id]||{};data[message.guild.id][user.id]=data[message.guild.id][user.id]||[];data[message.guild.id][user.id].push({reason,moderator:message.author.id,at:Date.now()});fs.writeFileSync(file,JSON.stringify(data,null,2));const dmSent=await user.send({embeds:[embed("<:red_x:1581997772964499490> Official server warning","You received a warning in **"+message.guild.name+"**.\n**Reason:** "+reason)]}).then(()=>true).catch(()=>false);sendLog(message.guild,"Member warned","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply({embeds:[embed("<:green_check:1581300414131867779> Warning issued","Warning issued to "+user.tag+".\nDM: "+(dmSent?"Delivered":"Could not deliver (DMs closed)."))]});}
@@ -3232,7 +3232,7 @@ client.on("interactionCreate", async interaction => {
     const user=interaction.options.getUser("user",true), target=await guild.members.fetch(user.id).catch(()=>null);
     if (!target) return interaction.reply({content:"That member is not in this server.",ephemeral:true});
     const me=guild.members.me||await guild.members.fetchMe();
-    if (target.id===guild.ownerId||target.id===interaction.user.id||target.id===client.user.id||target.roles.highest.position>=member.roles.highest.position&&guild.ownerId!==interaction.user.id||target.roles.highest.position>=me.roles.highest.position) return interaction.reply({content:"Role hierarchy prevents this action.",ephemeral:true});
+    if (target.id===guild.ownerId||target.id===interaction.user.id||target.id===client.user.id||(!member.permissions.has(PermissionsBitField.Flags.Administrator)&&target.roles.highest.position>=member.roles.highest.position)||(command!=="warn"&&target.roles.highest.position>=me.roles.highest.position)) return interaction.reply({content:"Role hierarchy prevents this action. For timeout, my highest role must also be above the member.",ephemeral:true});
     const reason=(interaction.options.getString("reason")||"No reason provided").slice(0,500)+" | Moderator: "+interaction.user.tag;
     try {
       if(command==="warn") {
