@@ -1664,6 +1664,21 @@ client.once("ready", async () => {
 
 
 client.on("interactionCreate", async interaction => {
+  // Keep slash-command text replies visually consistent with Zoya's prefix-command embeds.
+  if (interaction.isChatInputCommand()) {
+    const originalReply = interaction.reply.bind(interaction);
+    const originalEditReply = interaction.editReply.bind(interaction);
+    const asZoyaEmbed = payload => {
+      if (typeof payload === "string") return { embeds: [embed("<a:config:1581298831260254241> Zoya Bot", payload)] };
+      if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
+        const { content, ...rest } = payload;
+        return { ...rest, embeds: [embed("<a:config:1581298831260254241> Zoya Bot", content)] };
+      }
+      return payload;
+    };
+    interaction.reply = payload => originalReply(asZoyaEmbed(payload));
+    interaction.editReply = payload => originalEditReply(asZoyaEmbed(payload));
+  }
   if (interaction.isButton() && interaction.customId.startsWith("empyre_giveaway_enter:")) {
     try { if (await handleGiveawayButton(interaction, client)) return; }
     catch (error) { console.error("Giveaway button failed:", error); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: "Could not enter this giveaway. Please try again.", ephemeral: true }).catch(() => {}); }
