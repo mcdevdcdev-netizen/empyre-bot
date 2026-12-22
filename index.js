@@ -1745,10 +1745,7 @@ client.on("messageCreate", async message => {
 });
 
 
-client.once("ready", async () => {
-  try {
-    const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
-    async function setZoyaAutoMod(guild, enabled) {
+async function setZoyaAutoMod(guild, enabled) {
   const me = guild.members.me || await guild.members.fetchMe();
   if (!me.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
     throw new Error("I need the Manage Server permission to configure Discord AutoMod.");
@@ -1773,6 +1770,9 @@ client.once("ready", async () => {
   return "Zoya AutoMod is ON. Discord native spam, mention-spam, and scam-keyword rules are enabled.";
 }
 
+client.once("ready", async () => {
+  try {
+    const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
 const commands = [
       new SlashCommandBuilder().setName("automod").setDescription("Configure Discord AutoMod").addStringOption(o => o.setName("action").setDescription("on, off, or status").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})),
       new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
