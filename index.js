@@ -342,6 +342,19 @@ function saveStatusSettings() {
   fs.writeFileSync(STATUS_SETTINGS_FILE, JSON.stringify(statusSettings, null, 2));
 }
 
+function readContainerMemory() {
+  try {
+    const current = Number(fs.readFileSync("/sys/fs/cgroup/memory.current", "utf8").trim());
+    const limitRaw = fs.readFileSync("/sys/fs/cgroup/memory.max", "utf8").trim();
+    const limit = limitRaw === "max" ? os.totalmem() : Number(limitRaw);
+    if (Number.isFinite(current) && Number.isFinite(limit) && limit > 0) {
+      return { usedMb: current / 1024 / 1024, limitMb: limit / 1024 / 1024 };
+    }
+  } catch (_) {}
+  const usedMb = process.memoryUsage().rss / 1024 / 1024;
+  return { usedMb, limitMb: null };
+}
+
 function makeLiveStatusEmbed() {
   const ping = client.ws.ping;
   const uptimeSeconds = Math.floor(process.uptime());
@@ -351,17 +364,18 @@ function makeLiveStatusEmbed() {
   const seconds = uptimeSeconds % 60;
   const uptime = (days ? days + "d " : "") + hours + "h " + minutes + "m " + seconds + "s";
   const processRamMb = process.memoryUsage().rss / 1024 / 1024;
-  const totalHostRamGb = os.totalmem() / 1024 / 1024 / 1024;
-  const freeHostRamGb = os.freemem() / 1024 / 1024 / 1024;
-  const usedHostRamGb = Math.max(0, totalHostRamGb - freeHostRamGb);
+  const memory = readContainerMemory();
   const memberCount = client.guilds.cache.reduce((sum, guild) => sum + (guild.memberCount || 0), 0);
-  const ramText = totalHostRamGb >= 1
-    ? usedHostRamGb.toFixed(2) + " / " + totalHostRamGb.toFixed(2) + " GB (host)"
-    : (usedHostRamGb * 1024).toFixed(0) + " / " + (totalHostRamGb * 1024).toFixed(0) + " MB (host)";
+  const ramText = memory.limitMb
+    ? memory.usedMb.toFixed(0) + " / " + memory.limitMb.toFixed(0) + " MB (container)"
+    : memory.usedMb.toFixed(1) + " MB (process)";
+  const freeRamText = memory.limitMb
+    ? Math.max(0, memory.limitMb - memory.usedMb).toFixed(0) + " MB"
+    : "Unavailable";
   return zoyaEmbed(new EmbedBuilder())
     .setColor(0x2ECC71)
     .setTitle("『 ZOYA BOT 』 • LIVE STATUS")
-    .setDescription("**<:green_check:1581300414131867779> BOT IS ONLINE**\\n<:ms_statusup:1581298354539733153> Live connection monitoring")
+    .setDescription("**<:green_check:1581300414131867779> BOT IS ONLINE**\n<:ms_statusup:1581298354539733153> Live connection monitoring")
     .addFields(
       { name: "<:ms_tick:1581299667256484012> PING", value: "**" + (ping >= 0 ? ping + " ms" : "Measuring...") + "**", inline: true },
       { name: "<a:config:1581298831260254241> UP TIME", value: "**" + uptime + "**", inline: true },
@@ -369,10 +383,10 @@ function makeLiveStatusEmbed() {
       { name: "<:amethyst:1581300245575372811> TOTAL RAM", value: "**" + ramText + "**", inline: false },
       { name: "<:ms_tick:1581299667256484012> BOT RAM", value: "**" + processRamMb.toFixed(1) + " MB**", inline: true },
       { name: "<:green_check:1581300414131867779> MEMBERS", value: "**" + memberCount.toLocaleString("en-US") + "**", inline: true },
-      { name: "<:statusdown:1581998344547336264> FREE HOST RAM", value: "**" + freeHostRamGb.toFixed(2) + " GB**", inline: true },
+      { name: "<:statusdown:1581998344547336264> FREE HOST RAM", value: "**" + freeRamText + "**", inline: true },
       { name: "<a:online:1581298615928885379> CONNECTION", value: "**Discord Gateway: Connected**", inline: true }
     )
-    .setFooter({ text: "ZOYA BOT • REAL-TIME METRICS • Refreshes every 5 minutes" })
+    .setFooter({ text: "ZOYA BOT • LIVE METRICS • Refreshes every 1 minute" })
     .setTimestamp();
 }
 
@@ -387,8 +401,13 @@ async function refreshGuildStatus(guildId) {
   if (config.messageId) {
     const oldMessage = await channel.messages.fetch(config.messageId).catch(() => null);
     if (oldMessage) {
-      await oldMessage.edit(payload).catch(error => console.error("[STATUS] Edit failed:", error));
-      return;
+      try {
+        await oldMessage.edit(payload);
+        return;
+      } catch (error) {
+        console.error("[STATUS] Edit failed; creating a replacement:", error);
+        config.messageId = null;
+      }
     }
   }
   const newMessage = await channel.send(payload).catch(error => {
@@ -436,7 +455,7 @@ function startStatusRefreshLoop() {
   refreshAllStatuses().catch(error => console.error("[STATUS] Initial refresh failed:", error));
   statusRefreshTimer = setInterval(() => {
     refreshAllStatuses().catch(error => console.error("[STATUS] Refresh failed:", error));
-  }, 5 * 60 * 1000);
+  }, 60 * 1000);
 }
 
 
