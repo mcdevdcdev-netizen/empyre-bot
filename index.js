@@ -495,36 +495,34 @@ client.once("ready", () => {
 });
 
 client.on("guildMemberAdd", async member => {
-  if (!globalThis.__zoyaAutoRoleSettings) {
-    globalThis.__zoyaAutoRoleSettings = {};
-    try { globalThis.__zoyaAutoRoleSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "autorole-settings.json"), "utf8")); } catch (_) {}
-  }
-  const autoRoleId = globalThis.__zoyaAutoRoleSettings?.[member.guild.id];
-  if (autoRoleId) {
-    try {
-      const role = await member.guild.roles.fetch(autoRoleId);
-      const botMember = member.guild.members.me || await member.guild.members.fetchMe();
-      if (role && !role.managed && role.position < botMember.roles.highest.position) {
-        await member.roles.add(role, "Configured auto-role");
-      }
-    } catch (error) {
-      console.error("[AUTO ROLE] Could not assign role:", error?.message || error);
+  try {
+    if (!globalThis.__zoyaAutoRoleSettings) {
+      globalThis.__zoyaAutoRoleSettings = {};
+      try { globalThis.__zoyaAutoRoleSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "autorole-settings.json"), "utf8")); } catch (_) {}
     }
+    const roleId = globalThis.__zoyaAutoRoleSettings?.[member.guild.id];
+    if (roleId) {
+      const role = await member.guild.roles.fetch(roleId).catch(() => null);
+      const botMember = member.guild.members.me || await member.guild.members.fetchMe().catch(() => null);
+      if (!role) {
+        console.error("[AUTO ROLE] Saved role no longer exists in guild " + member.guild.id);
+      } else if (!botMember?.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
+        console.error("[AUTO ROLE] Bot is missing Manage Roles permission in guild " + member.guild.id);
+      } else if (role.managed || role.position >= botMember.roles.highest.position) {
+        console.error("[AUTO ROLE] Role hierarchy blocks assignment in guild " + member.guild.id);
+      } else {
+        await member.roles.add(role, "Configured auto-role");
+        console.log("[AUTO ROLE] Assigned " + role.name + " to " + member.user.tag);
+      }
+    }
+  } catch (error) {
+    console.error("[AUTO ROLE] Could not assign role:", error?.message || error);
   }
   const channelId = welcomeChannels.get(member.guild.id);
   if (!channelId) return;
-
-  const channel = member.guild.channels.cache.get(channelId);
-  if (!channel) return;
-
-  channel.send({
-    embeds: [
-      embed(
-        "Welcome to Zoya Bot!",
-        `Welcome ${member}!\nYou are member **#${member.guild.memberCount}**.`
-      )
-    ]
-  }).catch(console.error);
+  const channel = await member.guild.channels.fetch(channelId).catch(() => null);
+  if (!channel || !channel.isTextBased() || !channel.isSendable()) return;
+  channel.send({ embeds: [embed("Welcome to Zoya Bot!", `Welcome ${member}!\nYou are member **#${member.guild.memberCount}**.`)] }).catch(console.error);
 });
 
 async function sendLog(guild, title, description) {
@@ -771,6 +769,25 @@ client.on("messageCreate", async message => {
     globalThis.__zoyaAutoRoleSettings = {};
     try { globalThis.__zoyaAutoRoleSettings = JSON.parse(fs.readFileSync(AUTO_ROLE_FILE, "utf8")); } catch (_) {}
   }
+  const resolveRole = () => {
+    const raw = args.slice(1).join(" ").trim();
+    const cleaned = raw.replace(/[<@&#>]/g, "").trim();
+    return message.mentions.roles.first() ||
+      message.guild.roles.cache.get(cleaned) ||
+      message.guild.roles.cache.find(r => r.name.toLowerCase() === raw.replace(/^#/, "").toLowerCase());
+  };
+  const getBotRoleState = async role => {
+    const botMember = message.guild.members.me || await message.guild.members.fetchMe();
+    const permissions = message.guild.members.me?.permissions;
+    if (!permissions?.has(PermissionsBitField.Flags.ManageRoles)) {
+      return { error: "I need the **Manage Roles** permission." };
+    }
+    if (role.id === message.guild.id || role.managed || role.position >= botMember.roles.highest.position) {
+      return { error: "Move my highest role above **" + role.name + "**. Managed roles and @everyone cannot be assigned." };
+    }
+    return { botMember };
+  };
+
   if (command === "!autorole") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
       return message.reply({ embeds: [embed("Permission denied", "You need **Manage Roles** to configure auto-role.")] });
@@ -780,42 +797,56 @@ client.on("messageCreate", async message => {
       fs.writeFileSync(AUTO_ROLE_FILE, JSON.stringify(globalThis.__zoyaAutoRoleSettings, null, 2));
       return message.reply({ embeds: [embed("Auto-role disabled", "New members will no longer receive an automatic role.")] });
     }
-    const role = message.mentions.roles.first() || message.guild.roles.cache.get(args[1]?.replace(/[<@&>]/g, ""));
-    if (!role) return message.reply({ embeds: [embed("Auto-role setup", "Use `!autorole @Role` to set the join role, or `!autorole off` to disable it.")] });
-    const botMember = message.guild.members.me || await message.guild.members.fetchMe();
-    if (role.id === message.guild.id || role.managed || role.position >= botMember.roles.highest.position) {
-      return message.reply({ embeds: [embed("Role hierarchy error", "Move my highest role above the selected role, then try again. Managed and @everyone roles cannot be assigned.")] });
+    if (!args[1]) {
+      const savedId = globalThis.__zoyaAutoRoleSettings[message.guild.id];
+      const savedRole = savedId ? await message.guild.roles.fetch(savedId).catch(() => null) : null;
+      return message.reply({ embeds: [embed("Auto-role status", savedRole ? "Currently assigning " + savedRole + " to new members.\nUse `!autorole off` to disable." : "No auto-role is configured.\nUse `!autorole @Role` to set one.")] });
     }
-    globalThis.__zoyaAutoRoleSettings[message.guild.id] = role.id;
-    fs.writeFileSync(AUTO_ROLE_FILE, JSON.stringify(globalThis.__zoyaAutoRoleSettings, null, 2));
-    return message.reply({ embeds: [embed("Auto-role saved", "New members will receive " + role + " when they join.")] });
+    const role = resolveRole();
+    if (!role) return message.reply({ embeds: [embed("Auto-role setup", "I couldn't find that role. Mention it like `!autorole @Role`, or use its exact name/ID.")] });
+    const state = await getBotRoleState(role);
+    if (state.error) return message.reply({ embeds: [embed("Role setup failed", state.error)] });
+    try {
+      globalThis.__zoyaAutoRoleSettings[message.guild.id] = role.id;
+      fs.writeFileSync(AUTO_ROLE_FILE, JSON.stringify(globalThis.__zoyaAutoRoleSettings, null, 2));
+      return message.reply({ embeds: [embed("Auto-role saved", "New members will receive " + role + " when they join.")] });
+    } catch (error) {
+      console.error("[AUTO ROLE] Could not save settings:", error);
+      return message.reply({ embeds: [embed("Auto-role save failed", "Could not save the setting. Check Railway filesystem permissions.")] });
+    }
   }
 
   if (command === "!roleall") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
       return message.reply({ embeds: [embed("Permission denied", "Only server administrators can use `!roleall`.")] });
     }
-    const role = message.mentions.roles.first() || message.guild.roles.cache.get(args[1]?.replace(/[<@&>]/g, ""));
-    if (!role) return message.reply({ embeds: [embed("Role all", "Use `!roleall @Role` to give a role to all members.")] });
-    const botMember = message.guild.members.me || await message.guild.members.fetchMe();
-    if (role.id === message.guild.id || role.managed || role.position >= botMember.roles.highest.position) {
-      return message.reply({ embeds: [embed("Role hierarchy error", "Move my highest role above the selected role. Managed and @everyone roles cannot be assigned.")] });
-    }
-    const status = await message.reply({ embeds: [embed("Bulk role started", "Fetching server members and assigning " + role + ". This may take a while.")] });
+    const role = resolveRole();
+    if (!role) return message.reply({ embeds: [embed("Role all", "I couldn't find that role. Use `!roleall @Role`, exact role name, or role ID.")] });
+    const state = await getBotRoleState(role);
+    if (state.error) return message.reply({ embeds: [embed("Role assignment blocked", state.error)] });
+    const status = await message.reply({ embeds: [embed("Bulk role started", "Fetching all members and assigning " + role + ".")] });
     try {
       const members = await message.guild.members.fetch();
-      const targets = members.filter(member => !member.user.bot && !member.roles.cache.has(role.id) && member.manageable);
+      const targets = [...members.values()].filter(member =>
+        !member.user.bot &&
+        member.id !== client.user.id &&
+        !member.roles.cache.has(role.id) &&
+        member.roles.highest.position < state.botMember.roles.highest.position
+      );
       let added = 0;
       let failed = 0;
-      const batch = [...targets.values()];
-      for (let i = 0; i < batch.length; i += 5) {
-        const results = await Promise.allSettled(batch.slice(i, i + 5).map(member => member.roles.add(role, "Bulk role assignment by " + message.author.tag)));
+      let skipped = members.size - targets.length;
+      for (let i = 0; i < targets.length; i += 5) {
+        const results = await Promise.allSettled(targets.slice(i, i + 5).map(member =>
+          member.roles.add(role, "Bulk role assignment by " + message.author.tag)
+        ));
         for (const result of results) result.status === "fulfilled" ? added++ : failed++;
+        if (i + 5 < targets.length) await new Promise(resolve => setTimeout(resolve, 350));
       }
-      return status.edit({ embeds: [embed("Bulk role completed", "**Role:** " + role + "\\n**Members given role:** " + added + "\\n**Failed / unmanageable:** " + failed)] });
+      return status.edit({ embeds: [embed("Bulk role completed", "**Role:** " + role + "\n**Assigned:** " + added + "\n**Failed:** " + failed + "\n**Skipped (bots/already have role/higher role):** " + skipped)] });
     } catch (error) {
       console.error("[ROLEALL] Failed:", error);
-      return status.edit({ embeds: [embed("Bulk role failed", "Could not fetch or update all members. Check the **Manage Roles** permission and role hierarchy.")] }).catch(() => {});
+      return status.edit({ embeds: [embed("Bulk role failed", "Error: " + String(error.message || error).slice(0, 700) + "\nCheck **Manage Roles**, **Server Members Intent**, and role hierarchy.")] }).catch(() => {});
     }
   }
 
