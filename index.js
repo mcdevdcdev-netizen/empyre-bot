@@ -1306,9 +1306,8 @@ client.on("messageCreate", async message => {
         });
         if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
         await player.connect();
-        const isDirectUrl = /^https?:\\/\\//i.test(query);
-        const isSpotifyUrl = /open\\.spotify\\.com\\/(track|album|playlist)/i.test(query);
-        const searchText = query.replace(/^spotify\\s+/i, "").trim();
+        const isDirectUrl = query.startsWith("http://") || query.startsWith("https://");
+        const searchText = query.toLowerCase().startsWith("spotify ") ? query.slice(8).trim() : query.trim();
         let result;
         if (isDirectUrl) {
           // Spotify URLs are resolved by LavaSrc; other URLs go to Lavalink unchanged.
@@ -1316,7 +1315,7 @@ client.on("messageCreate", async message => {
         } else {
           // Spotify-first search. YouTube is a fallback for nodes without LavaSrc.
           result = await player.search({ query: "spsearch:" + searchText }, message.author);
-          if (!result?.tracks?.length && !isSpotifyUrl) {
+          if (!result?.tracks?.length && !isDirectUrl) {
             console.warn("[MUSIC] Spotify search unavailable; trying YouTube fallback.");
             result = await player.search({ query: "ytsearch:" + searchText }, message.author);
           }
