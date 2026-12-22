@@ -77,26 +77,26 @@ client.lavalink = new LavalinkManager({
 });
 
 client.on("raw", data => client.lavalink.sendRawData(data));
-client.lavalink.on("trackStart", (player, track, payload) => {
+client.lavalink.on("trackStart", (player, startedTrack, payload) => {
   musicFallbackGuilds.delete(player.guildId);
-  console.log("[MUSIC] TRACK_START", JSON.stringify({ guildId: player.guildId, title: track?.info?.title, payload }));
+  console.log("[MUSIC] TRACK_START", JSON.stringify({ guildId: player.guildId, title: startedTrack?.info?.title, payload }));
   const channel = client.channels.cache.get(player.textChannelId);
-  if (channel) channel.send({ embeds: [embed("<a:minecreft:1581298392271691919> Now Playing", "**" + track.info.title + "**\nRequested by " + (track.requester?.tag || track.requester?.username || "Unknown") + (track.info.uri ? "\n" + track.info.uri : ""))] }).catch(() => {});
+  if (channel) channel.send({ embeds: [embed("<a:minecreft:1581298392271691919> Now Playing", "**" + startedTrack.info.title + "**\nRequested by " + (startedTrack.requester?.tag || startedTrack.requester?.username || "Unknown") + (startedTrack.info.uri ? "\n" + startedTrack.info.uri : ""))] }).catch(() => {});
 });
 const musicFallbackGuilds = new Set();
-client.lavalink.on("trackError", async (player, track, payload) => {
-  console.error("[MUSIC] TRACK_ERROR", JSON.stringify({ guildId: player.guildId, title: track?.info?.title, payload }));
+client.lavalink.on("trackError", async (player, failedTrack, payload) => {
+  console.error("[MUSIC] TRACK_ERROR", JSON.stringify({ guildId: player.guildId, title: failedTrack?.info?.title, payload }));
   const channel = client.channels.cache.get(player.textChannelId);
-  const title = track?.info?.title || "";
-  const author = track?.info?.author || "";
+  const title = failedTrack?.info?.title || "";
+  const author = failedTrack?.info?.author || "";
   // Recover from provider-specific playback blocks by trying other enabled sources once.
   if (title && !musicFallbackGuilds.has(player.guildId)) {
     musicFallbackGuilds.add(player.guildId);
     const searchText = (author + " " + title).trim();
     for (const source of ["dzsearch:", "scsearch:", "ytsearch:"]) {
       try {
-        const fallback = await player.search({ query: source + searchText }, track?.requester || null);
-        const fallbackTrack = fallback?.tracks?.find(item => item?.info?.identifier !== track?.info?.identifier);
+        const fallback = await player.search({ query: source + searchText }, failedTrack?.requester || null);
+        const fallbackTrack = fallback?.tracks?.find(item => item?.info?.identifier !== failedTrack?.info?.identifier);
         if (!fallbackTrack) continue;
         await player.queue.add(fallbackTrack);
         await player.play();
@@ -1318,7 +1318,7 @@ client.on("messageCreate", async message => {
             console.warn("[MUSIC] Direct URL load failed:", urlError?.message || urlError);
             result = null;
           }
-          if (!result?.tracks?.length && /open\\.spotify\\.com\\/(track|album|playlist)/i.test(query)) {
+          if (!result?.tracks?.length && /open\.spotify\.com\/(track|album|playlist)/i.test(query)) {
             try {
               const cleanUrl = new URL(query);
               cleanUrl.search = "";
@@ -1360,12 +1360,12 @@ client.on("messageCreate", async message => {
           }
         }
         if (!result?.tracks?.length) return message.reply({ embeds: [embed("No playable tracks", "All enabled music sources failed. Try a different song or check the Lavalink source plugins.")] });
-        const track = result.tracks[0];
+        const selectedTrack = result.tracks[0];
         const wasIdle = !player.playing && !player.paused && !player.queue.current;
-        await player.queue.add(track);
+        await player.queue.add(selectedTrack);
         if (wasIdle) await player.play();
         const queuedCount = Array.isArray(player.queue.tracks) ? player.queue.tracks.length : 0;
-        return message.reply({ embeds: [embed(wasIdle ? "<:green_check:1581300414131867779> Now Playing" : "<:green_check:1581300414131867779> Added to Queue", "**" + track.info.title + "**" + (wasIdle ? "\\nPlayback starting now." : "\\nPosition: **" + (queuedCount + 1) + "**"))] });
+        return message.reply({ embeds: [embed(wasIdle ? "<:green_check:1581300414131867779> Now Playing" : "<:green_check:1581300414131867779> Added to Queue", "**" + selectedTrack.info.title + "**" + (wasIdle ? "\\nPlayback starting now." : "\\nPosition: **" + (queuedCount + 1) + "**"))] });
       } catch (error) {
         console.error("[LAVALINK MUSIC]", error);
         return message.reply({ embeds: [embed("Music error", error.message || "Could not load this track. Check Lavalink and voice permissions.")] });
