@@ -1642,7 +1642,7 @@ client.once("ready", async () => {
       new SlashCommandBuilder().setName("music").setDescription("Control music").addSubcommand(sc => sc.setName("play").setDescription("Play a song or URL").addStringOption(o => o.setName("query").setDescription("Song or URL").setRequired(true))).addSubcommand(sc => sc.setName("pause").setDescription("Pause")).addSubcommand(sc => sc.setName("resume").setDescription("Resume")).addSubcommand(sc => sc.setName("skip").setDescription("Skip")).addSubcommand(sc => sc.setName("stop").setDescription("Stop and clear queue")).addSubcommand(sc => sc.setName("queue").setDescription("Show queue")).addSubcommand(sc => sc.setName("nowplaying").setDescription("Show current track")).addSubcommand(sc => sc.setName("shuffle").setDescription("Shuffle queue")).addSubcommand(sc => sc.setName("loop").setDescription("Set loop mode").addStringOption(o => o.setName("mode").setDescription("off, track, or queue").setRequired(true).addChoices({name:"off",value:"off"},{name:"track",value:"track"},{name:"queue",value:"queue"}))).addSubcommand(sc => sc.setName("volume").setDescription("Set volume").addIntegerOption(o => o.setName("level").setDescription("0 to 100").setMinValue(0).setMaxValue(100).setRequired(true)))
     ].map(c => c.toJSON());
     await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
-    console.log("Registered the only slash command: /help");
+    console.log("Registered Zoya slash commands: " + commands.map(c => "/" + c.name).join(", "));
   } catch (error) {
     console.error("Slash command registration failed:", error);
   }
@@ -1710,7 +1710,42 @@ client.on("interactionCreate", async interaction => {
   if (!interaction.isChatInputCommand()) return;
   const guild = interaction.guild, member = interaction.member, command = interaction.commandName;
   if (command === "help") {
-    const e = zoyaEmbed(new EmbedBuilder()).setColor(0x7C4DFF).setTitle("Zoya BOT • COMMANDS").setDescription("Both / slash commands and ! prefix commands are supported.\n\n/ping • !ping\n/ai action:on|off • !ai on|off\n/welcome action:on|off • !welcome on|off\n/logs on|off|channel • !logs ...\n/purge amount • !purge amount\n/music play|pause|resume|skip|stop|queue|nowplaying|shuffle|loop|volume • !music ...\n\nTeam, ticket and giveaway commands still use ! for now.");
+    const e = zoyaEmbed(new EmbedBuilder())
+      .setColor(0x7C4DFF)
+      .setTitle("<a:article_gif:1581998449178714226> ZOYA BOT • COMPLETE COMMAND GUIDE")
+      .setDescription(
+        "**SLASH COMMANDS ( / )**\\n" +
+        "`/help` — Open this guide\\n" +
+        "`/ping` — Check bot latency\\n" +
+        "`/ai action:on|off` — Toggle AI chat (Admin)\\n" +
+        "`/welcome action:on|off` — Toggle welcome messages (Manage Server)\\n" +
+        "`/logs on|off|channel` — Configure server logs (Manage Server)\\n" +
+        "`/purge amount` — Delete 1–500 messages (Manage Messages)\\n" +
+        "`/music play|pause|resume|skip|stop|queue|nowplaying|shuffle|loop|volume` — Music controls\\n" +
+        "`/premium bot` — Premium status and support link\\n" +
+        "`/premium access server_id` — Grant premium (Bot Owner only)\\n\\n" +
+        "**PREFIX COMMANDS ( ! )**\\n" +
+        "**General & AI**\\n" +
+        "`!help`, `!ping`, `!ai on/off`, `!make images <prompt>`\\n\\n" +
+        "**Server setup & logs**\\n" +
+        "`!welcome on/off`, `!logs #channel/on/off`, `!status #channel/on/off`\\n\\n" +
+        "**Tickets**\\n" +
+        "`!ticket setup @SupportRole`, `!ticket panel`, `!ticket claim`, `!ticket close`, `!ticket reopen`, `!ticket add @member`, `!ticket remove @member`, `!ticket delete`\\n\\n" +
+        "**Giveaways**\\n" +
+        "`!giveaway start <duration> <winners> <prize> | <title> | <description> | #channel`\\n" +
+        "`!giveaway end <id>`, `!giveaway reroll <id>`, `!giveaway cancel <id>`, `!giveaway list`, `!giveaway help`\\n\\n" +
+        "**Teams**\\n" +
+        "`!team create/invite/accept/info/members/leave`\\n" +
+        "`!team leaderboard/points/daily/weekly/kick/rename/delete`\\n" +
+        "`!team addpoints/removepoints`, `!teamsetup`\\n\\n" +
+        "**Moderation**\\n" +
+        "`!purge 1–500` — Delete recent messages\\n\\n" +
+        "**Voice & Music**\\n" +
+        "`!afkvc set/status/off`\\n" +
+        "`!music play <song or URL>`, `!music pause`, `!music resume`, `!music skip`, `!music stop`, `!music queue`, `!music nowplaying`, `!music shuffle`, `!music loop off|track|queue`, `!music volume 0–100`\\n\\n" +
+        "<:vm_announce:1581298965343899698> **Some commands are prefix-only for now; their slash versions are not registered yet.**\\n" +
+        "[Join Zoya Support](https://discord.gg/GXZwVcZQ3c)"
+      );
     return interaction.reply({ embeds:[e], ephemeral:true });
   }
   if (command === "premium") {
