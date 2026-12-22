@@ -1922,19 +1922,6 @@ client.on("messageCreate", async message => {
     return message.reply({ embeds: [embed("<a:config:1581298831260254241>️ Bot Status Setup", "Use `!status #channel`, `!status on`, or `!status off`.")] });
   }
 
-  if (command === "!boost") {
-    const count = Number(message.guild.premiumSubscriptionCount || 0);
-    const tier = Number(message.guild.premiumTier || 0);
-    const next = tier === 0 ? 2 : tier === 1 ? 7 : tier === 2 ? 14 : null;
-    const remaining = next === null ? 0 : Math.max(0, next - count);
-    const body = "**Real server boosts:** " + count +
-      "\n**Server boost level:** " + tier +
-      (next === null ? "\n\nThis server is at the highest boost level." :
-        "\n**Boosts to next level:** " + remaining) +
-      "\n\nDiscord requires genuine Nitro boost entitlements. Zoya Bot cannot create or transfer boosts, even with Administrator permission.";
-    return message.reply({ embeds: [embed("<a:boost:1581997922742960288> Server Boost Status", body)] });
-  }
-
   if (command === "!ping") {
     const latency = client.ws.ping;
     return message.reply({
@@ -2481,7 +2468,6 @@ const commands = [
       new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
       new SlashCommandBuilder().setName("premium").setDescription("View Zoya Premium and support server").addSubcommand(sc => sc.setName("bot").setDescription("Show the Zoya support server link")).addSubcommand(sc => sc.setName("access").setDescription("Grant premium access to a server (bot owner only)").addStringOption(o => o.setName("server_id").setDescription("Discord server ID").setRequired(true))),
       new SlashCommandBuilder().setName("ping").setDescription("Check bot latency"),
-      new SlashCommandBuilder().setName("boost").setDescription("Check this server’s real Discord boost status"),
       new SlashCommandBuilder().setName("make").setDescription("Generate an AI image with Zoya Image Studio").addStringOption(o => o.setName("prompt").setDescription("Describe the image you want").setRequired(true).setMaxLength(1500)),
       new SlashCommandBuilder().setName("status").setDescription("Configure the auto-restoring live status message").addSubcommand(sc => sc.setName("channel").setDescription("Choose status channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))).addSubcommand(sc => sc.setName("on").setDescription("Enable live status")).addSubcommand(sc => sc.setName("off").setDescription("Disable live status")),
       new SlashCommandBuilder().setName("autorole").setDescription("Configure automatic role for new members").addSubcommand(sc => sc.setName("set").setDescription("Set auto-role").addRoleOption(o => o.setName("role").setDescription("Role to assign").setRequired(true))).addSubcommand(sc => sc.setName("off").setDescription("Disable auto-role")).addSubcommand(sc => sc.setName("status").setDescription("Show current auto-role")),
@@ -2772,19 +2758,6 @@ client.on("interactionCreate", async interaction => {
   }
   if (!guild) return interaction.reply({content:"Use this command in a server.",ephemeral:true});
   if (command === "ping") return interaction.reply({embeds:[zoyaEmbed(new EmbedBuilder()).setColor(0x5865F2).setTitle("Zoya Bot • Pong!").setDescription("WebSocket latency: "+client.ws.ping+"ms")]});
-  if (command === "boost") {
-    const count = Number(guild.premiumSubscriptionCount || 0);
-    const tier = Number(guild.premiumTier || 0);
-    const next = tier === 0 ? 2 : tier === 1 ? 7 : tier === 2 ? 14 : null;
-    const remaining = next === null ? 0 : Math.max(0, next - count);
-    const body = "**Real server boosts:** " + count +
-      "\n**Server boost level:** " + tier +
-      (next === null ? "\n\nThis server is at the highest boost level." :
-        "\n**Boosts to next level:** " + remaining) +
-      "\n\nDiscord requires genuine Nitro boost entitlements. Zoya Bot cannot create or transfer boosts, even with Administrator permission.";
-    return interaction.reply({ embeds: [embed("<a:boost:1581997922742960288> Server Boost Status", body)] });
-  }
-
   if (command === "make") {
     const prompt = interaction.options.getString("prompt", true).trim();
     const lastImage = imageCooldowns.get(interaction.user.id) || 0;
