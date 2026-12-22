@@ -1584,7 +1584,7 @@ client.on("messageCreate", async message => {
         commands: [
           ["!ai on", "Enable AI chat. Administrator only."],
           ["!ai off", "Disable AI chat. Administrator only."],
-          ["!make images <prompt>", "Generate an AI image. Available to all members; 60-second per-user cooldown."]
+          ["!make <prompt> / /make prompt", "Generate an AI image. Available to all members; 45-second per-user cooldown."]
         ]
       },
       {
@@ -2667,37 +2667,41 @@ client.on("interactionCreate", async interaction => {
       .setColor(0x7C4DFF)
       .setTitle("<a:article_gif:1581998449178714226> ZOYA BOT • COMPLETE COMMAND GUIDE")
       .setDescription(
-        "**SLASH COMMANDS ( / )**\\n" +
-        "`/help` — Open this guide\\n" +
-        "`/ping` — Check bot latency\\n" +
-        "`/ai action:on|off` — Toggle AI chat (Admin)\\n" +
-        "`/welcome action:on|off` — Toggle welcome messages (Manage Server)\\n" +
-        "`/logs on|off|channel` — Configure server logs (Manage Server)\\n" +
-        "`/purge amount` — Delete 1–500 messages (Manage Messages)\\n" +
-        "`/music play|pause|resume|skip|stop|queue|nowplaying|shuffle|loop|volume` — Music controls\\n" +
-        "`/premium bot` — Premium status and support link\\n" +
-        "`/premium access server_id` — Grant premium (Bot Owner only)\\n\\n" +
-        "**PREFIX COMMANDS ( ! )**\\n" +
-        "**General & AI**\\n" +
-        "`!help`, `!ping`, `!ai on/off`, `!make images <prompt>`\\n\\n" +
-        "**Server setup & logs**\\n" +
-        "`!welcome channel/title/desc/image/preview/on/off`, `!logs #channel/on/off`, `!status #channel/on/off`\\n\\n" +
-        "**Tickets**\\n" +
-        "`!ticket setup @SupportRole`, `!ticket panel`, `!ticket claim`, `!ticket close`, `!ticket reopen`, `!ticket add @member`, `!ticket remove @member`, `!ticket delete`\\n\\n" +
-        "**Giveaways**\\n" +
-        "`!giveaway start <duration> <winners> <prize> | <title> | <description> | #channel`\\n" +
-        "`!giveaway end <id>`, `!giveaway reroll <id>`, `!giveaway cancel <id>`, `!giveaway list`, `!giveaway help`\\n\\n" +
-        "**Teams**\\n" +
-        "`!team create/invite/accept/info/members/leave`\\n" +
-        "`!team leaderboard/points/daily/weekly/kick/rename/delete`\\n" +
-        "`!team addpoints/removepoints`, `!teamsetup`\\n\\n" +
-        "**Moderation**\\n" +
-        "`!purge 1–500` — Delete recent messages\\n\\n" +
-        "**Voice & Music**\\n" +
-        "`!afkvc set/status/off`\\n" +
-        "`!music play <song or URL>`, `!music pause`, `!music resume`, `!music skip`, `!music stop`, `!music queue`, `!music nowplaying`, `!music shuffle`, `!music loop off|track|queue`, `!music volume 0–100`\\n\\n" +
-        "<:vm_announce:1581298965343899698> **Some commands are prefix-only for now; their slash versions are not registered yet.**\\n" +
-        "[Join Zoya Support](https://discord.gg/GXZwVcZQ3c)"
+        "**GENERAL & AI**\n" +
+        "`/help`, `!help` — Open command guide\n" +
+        "`/ping`, `!ping` — Check bot latency\n" +
+        "`/ai action:on|off`, `!ai on|off` — Toggle AI chat\n" +
+        "`/make prompt`, `!make <prompt>` — Generate an AI image\n\n" +
+        "**WELCOME, LOGS & STATUS**\n" +
+        "`/welcome` — Configure welcome messages; `!welcome ...` also works\n" +
+        "`/logs on|off|channel`, `!logs ...` — Configure server logs\n" +
+        "`/status on|off|channel`, `!status ...` — Auto-restoring live status\n" +
+        "`/autorole set|off|status`, `!autorole ...` — Automatic member role\n" +
+        "`/server icon|info`, `!server icon|info` — Server information\n\n" +
+        "**TICKETS**\n" +
+        "`/ticket setup role`, `!ticket setup @Role` — Configure ticket system\n" +
+        "`/ticket panel`, `!ticket panel` — Post ticket panel\n" +
+        "`/ticket claim|close|reopen|add|remove|delete` — Manage tickets\n" +
+        "`!ticket claim|close|reopen|add|remove|delete` — Prefix ticket controls\n\n" +
+        "**INVITES & ANNOUNCEMENTS**\n" +
+        "`/invite tracking ...`, `!invite tracking ...` — Configure invite tracking\n" +
+        "`/invite stats info|leaderboard`, `!invite info|leaderboard` — Invite statistics\n" +
+        "`/offline announce|status|cancel|channel`, `!offline ...` — Planned downtime\n" +
+        "`/maintenance start|status|end|channel`, `!maintenance ...` — Maintenance notices\n\n" +
+        "**MODERATION & SECURITY**\n" +
+        "`/automod action:on|off|status` — Configure Discord AutoMod\n" +
+        "`/purge amount`, `!purge amount` — Delete recent messages\n" +
+        "`/antinuke`, `!antinuke` — Server-owner Anti-Nuke control\n" +
+        "`/antinuke-notify`, `/antinuke-whitelist` — Configure alerts and trusted users\n\n" +
+        "**MUSIC & VOICE**\n" +
+        "`/music`, `!music` — Play, pause, resume, skip, stop, queue, shuffle, loop and volume\n" +
+        "`/afkvc`, `!afkvc` — Configure persistent AFK voice connection\n\n" +
+        "**COMMUNITY**\n" +
+        "`!giveaway ...` — Start and manage giveaways\n" +
+        "`!team ...`, `!teamsetup` — Teams, points and leaderboard\n" +
+        "`/rules`, `!rules` — Show server rules\n" +
+        "`/guideline`, `!guideline` — Show bot usage guidelines\n\n" +
+        "<:vm_announce:1581298965343899698> [Join Zoya Support](https://discord.gg/GXZwVcZQ3c)"
       );
     return interaction.reply({ embeds:[e], ephemeral:true });
   }
