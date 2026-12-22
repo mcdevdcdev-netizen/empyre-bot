@@ -14,21 +14,24 @@ const CACHE = process.env.MUSIC_CACHE_DIR || path.join(os.tmpdir(), "zoya-music-
 const PROXY = process.env.PROXY_BASE_URL || "http://empyre-discord-bot.railway.internal:8090";
 const inFlight = new Map();
 
-function toYtDlpTrack(track) {
+function toYtDlpTrack(track, manager, requester) {
   const info = track?.info || {};
   if (info.isStream || String(info.sourceName).toLowerCase() !== "youtube" || !/^[\w-]{11}$/.test(info.identifier || "")) return track;
-  // Lavalink resolves this HTTP URI as an ordinary seekable track. The audio
-  // itself is downloaded by yt-dlp, avoiding Lavalink's YouTube player blocks.
-  return {
+  if (!manager?.utils?.buildUnresolvedTrack) throw new Error("Lavalink unresolved-track builder is unavailable");
+  // Build a real Lavalink-client UnresolvedTrack (including its resolve()
+  // method and internal type marker); a plain metadata object is not playable.
+  return manager.utils.buildUnresolvedTrack({
     title: info.title,
     author: info.author,
     duration: info.duration,
     artworkUrl: info.artworkUrl,
+    identifier: info.identifier,
     uri: PROXY + "/yt/" + info.identifier,
     sourceName: "youtube",
-    requester: track.requester,
+    isSeekable: true,
+    isStream: false,
     userData: track.userData
-  };
+  }, requester || track.requester || track.userData?.requester);
 }
 
 async function cachedYouTube(videoId) {
