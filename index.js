@@ -1311,14 +1311,44 @@ client.on("messageCreate", async message => {
         const searchText = query.toLowerCase().startsWith("spotify ") ? query.slice(8).trim() : query.trim();
         let result;
         if (isDirectUrl) {
-          // Try the supplied URL first. Spotify may reject API requests if the app owner is not Premium.
+          // First let LavaSrc resolve Spotify URLs. If it cannot, read public Spotify
+          // oEmbed metadata and search playable providers by the real track title.
           try { result = await player.search({ query }, message.author); }
           catch (urlError) {
             console.warn("[MUSIC] Direct URL load failed:", urlError?.message || urlError);
             result = null;
           }
+          if (!result?.tracks?.length && /open\\.spotify\\.com\\/(track|album|playlist)/i.test(query)) {
+            try {
+              const cleanUrl = new URL(query);
+              cleanUrl.search = "";
+              const oembedUrl = "https://open.spotify.com/oembed?url=" + encodeURIComponent(cleanUrl.toString());
+              const response = await fetch(oembedUrl, { headers: { "User-Agent": "ZOYA-MusicBot/1.0" }, signal: AbortSignal.timeout(8000) });
+              if (response.ok) {
+                const metadata = await response.json();
+                const spotifyTitle = String(metadata.title || "").trim();
+                const spotifyArtist = String(metadata.author_name || "").trim();
+                if (spotifyTitle) {
+                  const spotifySearch = (spotifyArtist + " " + spotifyTitle).trim();
+                  console.log("[MUSIC] Spotify metadata fallback:", spotifySearch);
+                  for (const source of ["dzsearch:", "ytsearch:", "scsearch:"]) {
+                    try {
+                      const candidate = await player.search({ query: source + spotifySearch }, message.author);
+                      if (candidate?.tracks?.length) { result = candidate; break; }
+                    } catch (sourceError) {
+                      console.warn("[MUSIC] Spotify metadata " + source + " failed:", sourceError?.message || sourceError);
+                    }
+                  }
+                }
+              } else {
+                console.warn("[MUSIC] Spotify oEmbed returned HTTP", response.status);
+              }
+            } catch (metadataError) {
+              console.warn("[MUSIC] Spotify metadata lookup failed:", metadataError?.message || metadataError);
+            }
+          }
         } else {
-          // Prefer Deezer, then YouTube and SoundCloud. Spotify API currently rejects this app without Premium.
+          // Prefer Deezer, then YouTube and SoundCloud for plain song-name searches.
           result = null;
           for (const source of ["dzsearch:", "ytsearch:", "scsearch:"]) {
             try {
