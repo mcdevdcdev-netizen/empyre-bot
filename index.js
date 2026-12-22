@@ -257,14 +257,59 @@ client.on("guildMemberAdd", async member => {
   catch (error) { console.error("[INVITE TRACKING] Send failed:", error?.message || error); }
 });
 
-const LOG_SETTINGS_FILE = path.join(__dirname, "logs-settings.json");
+const LOG_DATA_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH || "/data";
+const LOG_SETTINGS_FILE = path.join(LOG_DATA_DIR, "logs-settings.json");
 let logSettings = {};
-try { logSettings = JSON.parse(fs.readFileSync(LOG_SETTINGS_FILE, "utf8")); } catch (_) { logSettings = {}; }
+try {
+  fs.mkdirSync(LOG_DATA_DIR, { recursive: true });
+  logSettings = JSON.parse(fs.readFileSync(LOG_SETTINGS_FILE, "utf8"));
+} catch (_) {
+  try { logSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "logs-settings.json"), "utf8")); } catch (_) { logSettings = {}; }
+}
 function saveLogSettings() {
+  fs.mkdirSync(LOG_DATA_DIR, { recursive: true });
   fs.writeFileSync(LOG_SETTINGS_FILE, JSON.stringify(logSettings, null, 2));
 }
 const logChannels = new Map(Object.entries(logSettings).filter(([, v]) => v && v.channelId).map(([id, v]) => [id, v.channelId]));
 const logsEnabled = new Set(Object.entries(logSettings).filter(([, v]) => v && v.enabled === true).map(([id]) => id));
+const logCategoryChannels = new Map(Object.entries(logSettings).filter(([, v]) => v && v.channels).map(([id, v]) => [id, v.channels]));
+const LOG_CATEGORY_NAME = "ㆍ✿ㆍꜱᴜʀᴠɪᴠᴀʟ ᴡᴏʀʟᴅ";
+const LOG_CHANNEL_DEFS = {
+  voice: "✿ㆍ『🔊』ㆍᴠᴏɪᴄᴇ",
+  message: "✿ㆍ『💬』ㆍᴍᴇssᴀɢᴇ",
+  server: "✿ㆍ『🌐』ㆍsᴇʀᴠᴇʀ",
+  mod: "✿ㆍ『🛡️』ㆍᴍᴏᴅ",
+  member: "✿ㆍ『👥』ㆍᴍᴇᴍʙᴇʀ",
+  bot: "✿ㆍ『🤖』ㆍʙᴏᴛ"
+};
+async function setupLogChannels(guild) {
+  if (!guild) throw new Error("Use this in a server.");
+  const me = guild.members.me || await guild.members.fetchMe();
+  if (!me.permissions.has(PermissionsBitField.Flags.ManageChannels)) throw new Error("Zoya Bot needs Manage Channels permission.");
+  let category = guild.channels.cache.find(c => c.type === ChannelType.GuildCategory && c.name === LOG_CATEGORY_NAME);
+  if (!category) category = await guild.channels.create({ name: LOG_CATEGORY_NAME, type: ChannelType.GuildCategory, reason: "Zoya Bot automatic logs setup" });
+  const channels = {};
+  for (const [key, name] of Object.entries(LOG_CHANNEL_DEFS)) {
+    let channel = guild.channels.cache.find(c => c.type === ChannelType.GuildText && c.name === name && c.parentId === category.id);
+    if (!channel) channel = await guild.channels.create({ name, type: ChannelType.GuildText, parent: category.id, reason: "Zoya Bot automatic logs setup" });
+    channels[key] = channel.id;
+  }
+  logSettings[guild.id] = { ...(logSettings[guild.id] || {}), channelId: channels.server, channels, enabled: true, categoryId: category.id };
+  logChannels.set(guild.id, channels.server);
+  logCategoryChannels.set(guild.id, channels);
+  logsEnabled.add(guild.id);
+  saveLogSettings();
+  return { category, channels };
+}
+function logTypeFromTitle(title) {
+  const t = String(title || "").toLowerCase();
+  if (/voice channel|voice state|stage|soundboard/.test(t)) return "voice";
+  if (/message|purge|bulk/.test(t)) return "message";
+  if (/member|user|join|left|ban|unban|timeout|warn|kick/.test(t)) return /ban|unban|timeout|warn|kick/.test(t) ? "mod" : "member";
+  if (/role|channel|server|guild|emoji|sticker|thread|invite|webhook/.test(t)) return "server";
+  if (/bot|music|ticket|giveaway|ai|image/.test(t)) return "bot";
+  return "server";
+}
 const cooldowns = new Map();
 const imageCooldowns = new Map();
 async function generateZoyaImage(prompt) {
@@ -977,7 +1022,9 @@ client.on("guildMemberAdd", async member => {
 
 async function sendLog(guild, title, description) {
   if (!guild || !logsEnabled.has(guild.id)) return;
-  const channelId = logChannels.get(guild.id);
+  const type = logTypeFromTitle(title);
+  const channels = logCategoryChannels.get(guild.id) || logSettings[guild.id]?.channels;
+  const channelId = channels?.[type] || logChannels.get(guild.id);
   if (!channelId) return;
   const channel = await guild.channels.fetch(channelId).catch(() => null);
   if (!channel || !channel.isTextBased() || !channel.isSendable()) return;
@@ -2094,10 +2141,18 @@ client.on("messageCreate", async message => {
       logChannels.set(message.guild.id, target.id);
       logSettings[message.guild.id] = { channelId: target.id, enabled: logsEnabled.has(message.guild.id) };
       try { saveLogSettings(); } catch (error) { logChannels.delete(message.guild.id); return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Save failed", "Could not save log channel. Check Railway persistent storage.")] }); }
-      return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Log channel saved", "Log channel: " + target + "\nUse `!logs on` to enable all logs.")] });
+      return message.reply({ embeds: [embed("<:ms_statusup:1581298354539733153> Log channel saved", "Log channel: " + target + "\    if ((args[1] || "").toLowerCase() === "setup") {
+      try {
+        const result = await setupLogChannels(message.guild);
+        return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Permanent logs created", "Created category " + result.category + " with 6 separate log channels. Automatic logging is now enabled. Settings are stored on Railway's /data persistent volume.")] });
+      } catch (error) {
+        return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Logs setup failed", String(error.message || error))] });
+      }
+    }
+nUse `!logs on` to enable all logs.")] });
     }
 
-    return message.reply({ embeds: [embed("<a:config:1581298831260254241> Logs setup", "Use `!logs #channel`, `!logs on`, or `!logs off`.")] });
+    return message.reply({ embeds: [embed("<a:config:1581298831260254241> Logs setup", "Use `!logs setup` to create the full category and channels automatically, `!logs #channel` for one channel, or `!logs on/off`.")] });
   }
 
 
@@ -2535,7 +2590,7 @@ const commands = [
         .addSubcommand(sc => sc.setName("avatar").setDescription("Show or hide the joining member avatar").addBooleanOption(o => o.setName("enabled").setDescription("Show member avatar").setRequired(true)))
         .addSubcommand(sc => sc.setName("preview").setDescription("Preview the welcome embed"))
         .addSubcommand(sc => sc.setName("reset").setDescription("Restore luxury welcome defaults")),
-      new SlashCommandBuilder().setName("logs").setDescription("Configure server logs").addSubcommand(sc => sc.setName("on").setDescription("Enable logs")).addSubcommand(sc => sc.setName("off").setDescription("Disable logs")).addSubcommand(sc => sc.setName("channel").setDescription("Set log channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))),
+      new SlashCommandBuilder().setName("logs").setDescription("Configure server logs").addSubcommand(sc => sc.setName("setup").setDescription("Create automatic log category and channels")).addSubcommand(sc => sc.setName("on").setDescription("Enable logs")).addSubcommand(sc => sc.setName("off").setDescription("Disable logs")).addSubcommand(sc => sc.setName("channel").setDescription("Set log channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))),
       new SlashCommandBuilder().setName("purge").setDescription("Delete recent messages").addIntegerOption(o => o.setName("amount").setDescription("1 to 500").setMinValue(1).setMaxValue(500).setRequired(true)),
       new SlashCommandBuilder().setName("music").setDescription("Control music").addSubcommand(sc => sc.setName("play").setDescription("Play a song or URL").addStringOption(o => o.setName("query").setDescription("Song or URL").setRequired(true))).addSubcommand(sc => sc.setName("pause").setDescription("Pause")).addSubcommand(sc => sc.setName("resume").setDescription("Resume")).addSubcommand(sc => sc.setName("skip").setDescription("Skip")).addSubcommand(sc => sc.setName("stop").setDescription("Stop and clear queue")).addSubcommand(sc => sc.setName("queue").setDescription("Show queue")).addSubcommand(sc => sc.setName("nowplaying").setDescription("Show current track")).addSubcommand(sc => sc.setName("shuffle").setDescription("Shuffle queue")).addSubcommand(sc => sc.setName("loop").setDescription("Set loop mode").addStringOption(o => o.setName("mode").setDescription("off, track, or queue").setRequired(true).addChoices({name:"off",value:"off"},{name:"track",value:"track"},{name:"queue",value:"queue"}))).addSubcommand(sc => sc.setName("volume").setDescription("Set volume").addIntegerOption(o => o.setName("level").setDescription("0 to 100").setMinValue(0).setMaxValue(100).setRequired(true)))
     ].map(c => c.toJSON());
@@ -3107,6 +3162,12 @@ client.on("interactionCreate", async interaction => {
   if (command === "logs") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
     const sub=interaction.options.getSubcommand();
+    if(sub==="setup"){
+      try {
+        const result = await setupLogChannels(guild);
+        return interaction.reply({content:"Created " + result.category.name + " with 6 separate log channels. Automatic logging is enabled and settings are saved on persistent storage.",ephemeral:true});
+      } catch(error) { return interaction.reply({content:"Logs setup failed: " + String(error.message || error),ephemeral:true}); }
+    }
     if(sub==="on"){if(!logChannels.has(guild.id))return interaction.reply({content:"Set a channel first with /logs channel.",ephemeral:true});logsEnabled.add(guild.id);logSettings[guild.id]={channelId:logChannels.get(guild.id),enabled:true};try{saveLogSettings();}catch(e){logsEnabled.delete(guild.id);return interaction.reply({content:"Could not save log settings.",ephemeral:true});}return interaction.reply({content:"Server logs enabled.",ephemeral:true});}
     if(sub==="off"){logsEnabled.delete(guild.id);logSettings[guild.id]={channelId:logChannels.get(guild.id)||null,enabled:false};try{saveLogSettings();}catch(e){console.error("[LOGS]",e);}return interaction.reply({content:"Server logs disabled.",ephemeral:true});}
     const ch=interaction.options.getChannel("channel",true);if(!ch.isTextBased())return interaction.reply({content:"Choose a text channel.",ephemeral:true});logChannels.set(guild.id,ch.id);logSettings[guild.id]={channelId:ch.id,enabled:logsEnabled.has(guild.id)};try{saveLogSettings();}catch(e){logChannels.delete(guild.id);return interaction.reply({content:"Could not save log channel.",ephemeral:true});}return interaction.reply({content:"Log channel saved: "+ch,ephemeral:true});
