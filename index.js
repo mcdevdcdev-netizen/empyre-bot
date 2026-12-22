@@ -580,6 +580,24 @@ client.once("ready", () => {
 
 client.on("guildMemberAdd", async member => {
   try {
+    let raidSettings = {};
+    try { raidSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-raid-settings.json"), "utf8")); } catch (_) {}
+    if (raidSettings[member.guild.id] && !member.user.bot) {
+      const now = Date.now();
+      if (!globalThis.__zoyaRaidJoins) globalThis.__zoyaRaidJoins = new Map();
+      const recent = (globalThis.__zoyaRaidJoins.get(member.guild.id) || []).filter(t => now - t < 10000);
+      recent.push(now);
+      globalThis.__zoyaRaidJoins.set(member.guild.id, recent);
+      if (recent.length >= 6) {
+        const botMember = member.guild.members.me || await member.guild.members.fetchMe().catch(() => null);
+        if (botMember?.permissions.has(PermissionsBitField.Flags.ModerateMembers) && member.moderatable) {
+          await member.timeout(10 * 60 * 1000, "Zoya Anti-Raid: join burst detected").catch(() => {});
+          console.warn("[ANTI RAID] Timed out new joiner after join burst in " + member.guild.id);
+        } else console.warn("[ANTI RAID] Join burst detected but missing Moderate Members permission or role hierarchy in " + member.guild.id);
+      }
+    }
+  } catch (error) { console.error("[ANTI RAID] Join detection failed:", error?.message || error); }
+  try {
     if (!globalThis.__zoyaAutoRoleSettings) {
       globalThis.__zoyaAutoRoleSettings = {};
       try { globalThis.__zoyaAutoRoleSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "autorole-settings.json"), "utf8")); } catch (_) {}
@@ -1754,7 +1772,9 @@ async function setZoyaAutoMod(guild, enabled) {
   const owned = rules.filter(rule => rule.name.startsWith("Zoya AutoMod"));
   if (!enabled) {
     for (const rule of owned.values()) await rule.delete("Zoya AutoMod disabled by administrator");
-    return "Zoya AutoMod is OFF. Its managed rules were removed.";
+    let raidSettings = {}; try { raidSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-raid-settings.json"), "utf8")); } catch (_) {}
+    delete raidSettings[guild.id]; fs.writeFileSync(path.join(__dirname, "anti-raid-settings.json"), JSON.stringify(raidSettings, null, 2));
+    return "Zoya AutoMod is OFF. Its managed rules and Anti-Raid protection were disabled.";
   }
   const definitions = [
     { name: "Zoya AutoMod • Anti Spam", triggerType: 3, actions: [{ type: 1, metadata: { customMessage: "Please avoid spam." } }] },
@@ -1769,7 +1789,9 @@ async function setZoyaAutoMod(guild, enabled) {
     if (existing) await existing.edit(payload);
     else await guild.autoModerationRules.create(payload, "Zoya AutoMod setup");
   }
-  return "Zoya AutoMod is ON. Anti-spam, anti-mention-spam, anti-link, anti-bad-words, and anti-scam rules are enabled.";
+  let raidSettings = {}; try { raidSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-raid-settings.json"), "utf8")); } catch (_) {}
+  raidSettings[guild.id] = true; fs.writeFileSync(path.join(__dirname, "anti-raid-settings.json"), JSON.stringify(raidSettings, null, 2));
+  return "Zoya AutoMod is ON. Anti-spam, anti-mention-spam, anti-link, anti-bad-words, anti-scam, and Anti-Raid protections are enabled.";
 }
 
 client.once("ready", async () => {
