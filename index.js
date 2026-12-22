@@ -156,6 +156,9 @@ const ai = new GoogleGenAI({
 });
 
 const aiEnabled = new Set();
+const aiConversations = new Map();
+const aiPausedUsers = new Set();
+const aiRequestVersions = new Map();
 const WELCOME_DATA_DIR = process.env.WELCOME_DATA_DIR || "/data";
 try { fs.mkdirSync(WELCOME_DATA_DIR, { recursive: true }); } catch (_) {}
 const WELCOME_SETTINGS_FILE = path.join(WELCOME_DATA_DIR, "welcome-settings.json");
@@ -1689,10 +1692,16 @@ client.on("messageCreate", async message => {
 
     if (args[1] === "off") {
       aiEnabled.delete(message.guild.id);
-      return message.reply("AI chat disabled.");
+      for (const key of [...aiConversations.keys()]) if (key.startsWith(message.guild.id + ":")) aiConversations.delete(key);
+      for (const key of [...aiPausedUsers]) if (key.startsWith(message.guild.id + ":")) aiPausedUsers.delete(key);
+      return message.reply("AI chat disabled and server conversation context cleared.");
     }
-
-    return message.reply("Use `!ai on` or `!ai off`.");
+    if (args[1] === "status") return message.reply("AI chat is " + (aiEnabled.has(message.guild.id) ? "ON" : "OFF") + ".");
+    if (args[1] === "reset") {
+      for (const key of [...aiConversations.keys()]) if (key.startsWith(message.guild.id + ":")) aiConversations.delete(key);
+      return message.reply("AI conversation context cleared.");
+    }
+    return message.reply("Use !ai on, !ai off, !ai status, or !ai reset.");
   }
 
 
@@ -2031,26 +2040,51 @@ client.on("messageCreate", async message => {
   }
 
   if (!aiEnabled.has(message.guild.id)) return;
-
-  const now = Date.now();
-  const last = cooldowns.get(message.author.id) || 0;
-
-  if (now - last < 8000) return;
-  cooldowns.set(message.author.id, now);
-
+  const userKey = message.guild.id + ":" + message.author.id;
+  const stopText = message.content.trim().toLowerCase().replace(/[.!?,]+$/g, "");
+  if (/^(stop|stop it|stop now|stop replying|stop responding|dont reply|do not reply|shut up|be quiet|quiet|pause|bas karo|bas kar|chup|chup ho jao|band ho jao|ruk jao|reply mat karo|message mat karo|ab reply mat karna)$/.test(stopText)) {
+    aiPausedUsers.add(userKey);
+    aiConversations.delete(userKey);
+    aiRequestVersions.set(userKey, (aiRequestVersions.get(userKey) || 0) + 1);
+    return message.reply({ embeds: [embed("<:statusdown:1581998344547336264> AI paused", "Okay. I will stop replying to you. Say resume when you want me to talk again.")] });
+  }
+  if (aiPausedUsers.has(userKey)) {
+    if (!/^(resume|start again|continue|unpause|baat karo|phir se bolo|ab bolo)$/.test(stopText)) return;
+    aiPausedUsers.delete(userKey);
+    return message.reply({ embeds: [embed("<a:online:1581298615928885379> AI resumed", "I am listening again. What would you like help with?")] });
+  }
+  const last = cooldowns.get(userKey) || 0;
+  if (Date.now() - last < 2500) return;
+  cooldowns.set(userKey, Date.now());
+  const version = (aiRequestVersions.get(userKey) || 0) + 1;
+  aiRequestVersions.set(userKey, version);
+  const history = (aiConversations.get(userKey) || []).slice(-16);
+  const prompt = [
+    "You are Zoya Bot, a friendly and accurate Discord assistant.",
+    "Use the conversation history to understand context. Reply in the language and tone used by the member; use natural Hinglish when they use Hinglish.",
+    "Be concise by default. Never claim you performed Discord actions or accessed live/private data unless a tool actually did so.",
+    "Conversation history:",
+    ...history.map(item => item.role.toUpperCase() + ": " + item.text),
+    "MEMBER: " + message.content
+  ].join("\n");
   try {
     await message.channel.sendTyping();
-
-    const result = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
-      contents: message.content
-    });
-
-    const answer = result.text || "I couldn't generate a response.";
-    await message.reply(answer.slice(0, 1900));
+    const result = await ai.models.generateContent({ model: process.env.GEMINI_MODEL || "gemini-2.5-flash", contents: prompt });
+    if (aiPausedUsers.has(userKey) || aiRequestVersions.get(userKey) !== version || !aiEnabled.has(message.guild.id)) return;
+    const answer = String(result.text || "I could not generate a response. Please try again.").trim();
+    if (!answer) return;
+    history.push({ role: "user", text: message.content.slice(0, 3000) });
+    history.push({ role: "model", text: answer.slice(0, 5000) });
+    aiConversations.set(userKey, history.slice(-16));
+    const chunks = answer.match(/[\s\S]{1,1850}/g) || [answer];
+    for (const chunk of chunks) {
+      if (aiPausedUsers.has(userKey) || aiRequestVersions.get(userKey) !== version) return;
+      await message.channel.send({ embeds: [embed("<a:config:1581298831260254241> Zoya AI", chunk)] });
+    }
   } catch (error) {
-    console.error("Gemini error:", error);
-    message.reply("AI is temporarily unavailable.").catch(() => {});
+    if (aiRequestVersions.get(userKey) !== version || aiPausedUsers.has(userKey)) return;
+    console.error("[AI CHAT] Gemini error:", error);
+    message.channel.send({ embeds: [embed("<:red_x:1581997772964499490> AI temporarily unavailable", "I could not process that message right now. Please try again.")] }).catch(() => {});
   }
 });
 
