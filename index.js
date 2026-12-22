@@ -1318,7 +1318,12 @@ client.on("messageCreate", async message => {
             console.warn("[MUSIC] Direct URL load failed:", urlError?.message || urlError);
             result = null;
           }
-          if (!result?.tracks?.length && /open\.spotify\.com\/(track|album|playlist)/i.test(query)) {
+          // Spotify search results are metadata-only in some Lavalink setups.
+          // Force a playable-provider lookup even if LavaSrc returned a Spotify track object.
+          const spotifyOnlyResult = result?.tracks?.length &&
+            result.tracks.every(item => /spotify/i.test(String(item?.info?.sourceName || item?.pluginInfo?.sourceName || "")));
+          if ((!result?.tracks?.length || spotifyOnlyResult) && /open\.spotify\.com\/(track|album|playlist)/i.test(query)) {
+            if (spotifyOnlyResult) result = null;
             try {
               const cleanUrl = new URL(query);
               cleanUrl.search = "";
