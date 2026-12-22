@@ -1642,6 +1642,11 @@ client.once("ready", async () => {
       new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
       new SlashCommandBuilder().setName("premium").setDescription("View Zoya Premium and support server").addSubcommand(sc => sc.setName("bot").setDescription("Show the Zoya support server link")).addSubcommand(sc => sc.setName("access").setDescription("Grant premium access to a server (bot owner only)").addStringOption(o => o.setName("server_id").setDescription("Discord server ID").setRequired(true))),
       new SlashCommandBuilder().setName("ping").setDescription("Check bot latency"),
+      new SlashCommandBuilder().setName("status").setDescription("Configure the auto-restoring live status message").addSubcommand(sc => sc.setName("channel").setDescription("Choose status channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))).addSubcommand(sc => sc.setName("on").setDescription("Enable live status")).addSubcommand(sc => sc.setName("off").setDescription("Disable live status")),
+      new SlashCommandBuilder().setName("autorole").setDescription("Configure automatic role for new members").addSubcommand(sc => sc.setName("set").setDescription("Set auto-role").addRoleOption(o => o.setName("role").setDescription("Role to assign").setRequired(true))).addSubcommand(sc => sc.setName("off").setDescription("Disable auto-role")).addSubcommand(sc => sc.setName("status").setDescription("Show current auto-role")),
+      new SlashCommandBuilder().setName("roleall").setDescription("Give a role to all eligible members (Admin)").addRoleOption(o => o.setName("role").setDescription("Role to assign").setRequired(true)),
+      new SlashCommandBuilder().setName("antinuke").setDescription("Configure Anti-Nuke (Server Owner only)").addStringOption(o => o.setName("action").setDescription("Select action").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})),
+      new SlashCommandBuilder().setName("afkvc").setDescription("Keep the bot in your current voice channel").addStringOption(o => o.setName("action").setDescription("Select action").setRequired(true).addChoices({name:"set",value:"set"},{name:"status",value:"status"},{name:"off",value:"off"})),
       new SlashCommandBuilder().setName("ai").setDescription("Enable or disable AI chat").addStringOption(o => o.setName("action").setDescription("Turn AI on or off").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"})),
       new SlashCommandBuilder().setName("welcome").setDescription("Enable or disable welcome messages").addStringOption(o => o.setName("action").setDescription("Turn welcome on or off").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"})),
       new SlashCommandBuilder().setName("logs").setDescription("Configure server logs").addSubcommand(sc => sc.setName("on").setDescription("Enable logs")).addSubcommand(sc => sc.setName("off").setDescription("Disable logs")).addSubcommand(sc => sc.setName("channel").setDescription("Set log channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))),
@@ -1774,6 +1779,74 @@ client.on("interactionCreate", async interaction => {
     if (!member.permissions.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({content:"Administrator permission required.",ephemeral:true});
     const action=interaction.options.getString("action",true); if(action==="on") aiEnabled.add(guild.id); else aiEnabled.delete(guild.id);
     return interaction.reply({content:"AI chat "+(action==="on"?"enabled.":"disabled."),ephemeral:true});
+  }
+
+  if (command === "status") {
+    if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
+    const sub=interaction.options.getSubcommand();
+    if(sub==="channel"){
+      const ch=interaction.options.getChannel("channel",true);
+      if(!ch.isTextBased()||!ch.isSendable()) return interaction.reply({content:"Choose a sendable text channel.",ephemeral:true});
+      statusSettings[guild.id]={channelId:ch.id,messageId:null,enabled:false}; saveStatusSettings();
+      return interaction.reply({content:"Status channel saved: "+ch+". Run /status on to publish it.",ephemeral:true});
+    }
+    const cfg=statusSettings[guild.id];
+    if(sub==="on"){
+      if(!cfg?.channelId) return interaction.reply({content:"Set a channel first with /status channel.",ephemeral:true});
+      statusSettings[guild.id]={...cfg,enabled:true}; saveStatusSettings();
+      await refreshGuildStatus(guild.id);
+      return interaction.reply({content:"Live status enabled. Deleted status messages will be recreated automatically.",ephemeral:true});
+    }
+    if(!cfg) return interaction.reply({content:"Status is not configured.",ephemeral:true});
+    statusSettings[guild.id]={...cfg,enabled:false}; saveStatusSettings();
+    return interaction.reply({content:"Live status disabled.",ephemeral:true});
+  }
+  if (command === "autorole") {
+    if(!member.permissions.has(PermissionsBitField.Flags.ManageRoles)) return interaction.reply({content:"Manage Roles permission required.",ephemeral:true});
+    const sub=interaction.options.getSubcommand();
+    const file=path.join(__dirname,"autorole-settings.json");
+    let data={}; try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
+    if(sub==="off"){delete data[guild.id];fs.writeFileSync(file,JSON.stringify(data,null,2));return interaction.reply({content:"Auto-role disabled.",ephemeral:true});}
+    if(sub==="status"){const roleId=data[guild.id];return interaction.reply({content:roleId?"Auto-role: <@&"+roleId+">":"No auto-role configured.",ephemeral:true});}
+    const role=interaction.options.getRole("role",true), botMember=guild.members.me||await guild.members.fetchMe();
+    if(role.managed||role.id===guild.id||role.position>=botMember.roles.highest.position||!botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return interaction.reply({content:"Role cannot be assigned. Check Manage Roles permission and bot role hierarchy.",ephemeral:true});
+    data[guild.id]=role.id;fs.writeFileSync(file,JSON.stringify(data,null,2));
+    return interaction.reply({content:"Auto-role saved: "+role,ephemeral:true});
+  }
+  if (command === "roleall") {
+    if(!member.permissions.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({content:"Administrator permission required.",ephemeral:true});
+    const role=interaction.options.getRole("role",true),botMember=guild.members.me||await guild.members.fetchMe();
+    if(!botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)||role.managed||role.id===guild.id||role.position>=botMember.roles.highest.position) return interaction.reply({content:"Cannot assign this role. Check Manage Roles and role hierarchy.",ephemeral:true});
+    await interaction.deferReply({ephemeral:true});
+    try{
+      const members=await guild.members.fetch();
+      const targets=[...members.values()].filter(m=>!m.user.bot&&!m.roles.cache.has(role.id)&&m.roles.highest.position<botMember.roles.highest.position);
+      let added=0,failed=0;
+      for(let i=0;i<targets.length;i+=5){
+        const results=await Promise.allSettled(targets.slice(i,i+5).map(m=>m.roles.add(role,"Bulk role assignment by "+interaction.user.tag)));
+        for(const x of results)x.status==="fulfilled"?added++:failed++;
+        if(i+5<targets.length)await new Promise(resolve=>setTimeout(resolve,350));
+      }
+      return interaction.editReply("Bulk role complete. Assigned: "+added+" | Failed: "+failed+" | Skipped: "+(members.size-targets.length));
+    }catch(e){console.error("[SLASH ROLEALL]",e);return interaction.editReply("Role assignment failed: "+String(e.message||e).slice(0,500));}
+  }
+  if (command === "antinuke") {
+    if(interaction.user.id!==guild.ownerId) return interaction.reply({content:"Only the actual server owner can manage Anti-Nuke.",ephemeral:true});
+    const action=interaction.options.getString("action",true),file=path.join(__dirname,"anti-nuke-settings.json");
+    let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
+    if(action==="status") return interaction.reply({content:"Anti-Nuke is **"+(data[guild.id]===true?"ON":"OFF")+"**.",ephemeral:true});
+    data[guild.id]=action==="on";fs.writeFileSync(file,JSON.stringify(data,null,2));
+    return interaction.reply({content:"Anti-Nuke "+action.toUpperCase()+".",ephemeral:true});
+  }
+  if (command === "afkvc") {
+    const action=interaction.options.getString("action",true);
+    if(action==="off"){afkChannels.delete(guild.id);saveAfkChannels();const conn=getVoiceConnection(guild.id);if(conn&&conn.state.status!==VoiceConnectionStatus.Destroyed)conn.destroy();return interaction.reply({content:"AFK voice disabled.",ephemeral:true});}
+    if(action==="status"){const id=afkChannels.get(guild.id),conn=getVoiceConnection(guild.id);return interaction.reply({content:id?(conn?.state.status===VoiceConnectionStatus.Ready?"Connected to <#"+id+">.":"Configured for <#"+id+"> but not connected."):"AFK voice is OFF.",ephemeral:true});}
+    const voice=member.voice?.channel;
+    if(!voice)return interaction.reply({content:"Join a voice channel first, then run /afkvc action:set.",ephemeral:true});
+    await interaction.deferReply({ephemeral:true});
+    try{afkChannels.set(guild.id,voice.id);saveAfkChannels();await joinAfkVC(guild,voice.id);return interaction.editReply("AFK voice enabled in "+voice.name+".");}
+    catch(e){afkChannels.delete(guild.id);saveAfkChannels();return interaction.editReply("AFK voice failed: "+(e.message||"Check permissions."));}
   }
   if (command === "welcome") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({content:"Manage Server permission required.",ephemeral:true});
