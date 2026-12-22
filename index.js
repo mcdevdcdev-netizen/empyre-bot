@@ -206,7 +206,7 @@ async function refreshInviteSnapshot(guild) {
 }
 async function sendInviteTrackingMessage(guild, member, attribution, isTest = false) {
   const cfg = inviteTrackingSettings[guild.id];
-  if (!cfg?.enabled || !cfg.channelId) return;
+  if ((!cfg?.enabled && !isTest) || !cfg.channelId) return;
   const channel = await guild.channels.fetch(cfg.channelId).catch(() => null);
   if (!channel?.isTextBased() || !channel.isSendable()) throw new Error("Saved invite channel is unavailable.");
   const inviter = attribution?.inviterId ? await guild.members.fetch(attribution.inviterId).catch(() => null) : null;
@@ -1671,7 +1671,7 @@ client.on("messageCreate", async message => {
     }
     if (sub === "test") {
       if (!cfg.channelId) return message.reply("Set a channel first with !invite tracking channel #channel.");
-      cfg.enabled = true; inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
+      inviteTrackingSettings[id] = cfg; saveInviteTrackingSettings();
       try {
         await sendInviteTrackingMessage(message.guild, message.member, { code: "TESTCODE", uses: 1, inviterId: message.author.id, inviterName: message.author.tag }, true);
         return message.reply("Invite tracking test message sent to <#" + cfg.channelId + ">.");
@@ -2387,7 +2387,7 @@ client.on("interactionCreate", async interaction => {
     }
     if (sub === "test") {
       if (!cfg.channelId) return interaction.reply({ content: "Set a channel first with /invite tracking channel.", ephemeral: true });
-      cfg.enabled = true; inviteTrackingSettings[guild.id] = cfg; saveInviteTrackingSettings();
+      inviteTrackingSettings[guild.id] = cfg; saveInviteTrackingSettings();
       await interaction.deferReply({ ephemeral: true });
       try {
         await sendInviteTrackingMessage(guild, member, { code: "TESTCODE", uses: 1, inviterId: interaction.user.id, inviterName: interaction.user.tag }, true);
