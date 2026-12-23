@@ -31,6 +31,24 @@ const { LavalinkManager } = require("lavalink-client");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
+// Keep all server configuration on Railway's persistent volume. This also
+// migrates existing JSON settings from the old application directory.
+const DATA_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH || "/data";
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (_) {}
+function persistentFile(name) {
+  const target = path.join(DATA_DIR, name);
+  const legacy = path.join(__dirname, name);
+  try {
+    if (!fs.existsSync(target) && fs.existsSync(legacy)) {
+      fs.copyFileSync(legacy, target);
+      console.log("[DATA] Migrated persistent settings:", name);
+    }
+  } catch (error) {
+    console.error("[DATA] Could not migrate settings file " + name + ":", error?.message || error);
+  }
+  return target;
+}
+
 
 const { GoogleGenAI } = require("@google/genai");
 const { handleTeamCommand, trackTeamMessage } = require("./team-system");
@@ -436,7 +454,7 @@ try {
   fs.mkdirSync(LOG_DATA_DIR, { recursive: true });
   logSettings = JSON.parse(fs.readFileSync(LOG_SETTINGS_FILE, "utf8"));
 } catch (_) {
-  try { logSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "logs-settings.json"), "utf8")); } catch (_) { logSettings = {}; }
+  try { logSettings = JSON.parse(fs.readFileSync(persistentFile("logs-settings.json"), "utf8")); } catch (_) { logSettings = {}; }
 }
 function saveLogSettings() {
   fs.mkdirSync(LOG_DATA_DIR, { recursive: true });
@@ -543,7 +561,7 @@ const ticketAgentPaused = new Set();
 const ticketAgentVersions = new Map();
 const ticketAgentConversations = new Map();
 const ticketAgentCooldowns = new Map();
-const TICKET_CONFIG_FILE = path.join(__dirname, "ticket-config.json");
+const TICKET_CONFIG_FILE = persistentFile("ticket-config.json");
 try {
   const saved = JSON.parse(fs.readFileSync(TICKET_CONFIG_FILE, "utf8"));
   for (const [guildId, config] of Object.entries(saved)) ticketConfigs.set(guildId, config);
@@ -741,7 +759,7 @@ const restoringRoles = new Set();
 
 function antiNukeIsEnabled(guildId) {
   try {
-    const saved = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-nuke-settings.json"), "utf8"));
+    const saved = JSON.parse(fs.readFileSync(persistentFile("anti-nuke-settings.json"), "utf8"));
     return saved[guildId] === true;
   } catch (_) {
     return false;
@@ -750,7 +768,7 @@ function antiNukeIsEnabled(guildId) {
 
 async function sendAntiNukeAttackNotification(guild, details) {
   try {
-    const file = path.join(__dirname, "anti-nuke-notifications.json");
+    const file = persistentFile("anti-nuke-notifications.json");
     let settings = {};
     try { settings = JSON.parse(fs.readFileSync(file, "utf8")); } catch (_) {}
     const config = settings[guild.id];
@@ -793,7 +811,7 @@ async function punishAntiNukeExecutor(guild, auditType, targetId, action) {
 }
 function getAntiNukeWhitelist(guildId) {
   try {
-    const saved = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-nuke-whitelist.json"), "utf8"));
+    const saved = JSON.parse(fs.readFileSync(persistentFile("anti-nuke-whitelist.json"), "utf8"));
     return new Set(saved[guildId] || []);
   } catch (_) { return new Set(); }
 }
@@ -921,7 +939,7 @@ function makeServerInfoEmbed(guild, owner) {
 const STATUS_DATA_DIR = process.env.STATUS_DATA_DIR || "/data";
 try { fs.mkdirSync(STATUS_DATA_DIR, { recursive: true }); } catch (_) {}
 const STATUS_SETTINGS_FILE = path.join(STATUS_DATA_DIR, "status-settings.json");
-const LEGACY_STATUS_SETTINGS_FILE = path.join(__dirname, "status-settings.json");
+const LEGACY_STATUS_SETTINGS_FILE = persistentFile("status-settings.json");
 let statusSettings = {};
 try {
   statusSettings = JSON.parse(fs.readFileSync(STATUS_SETTINGS_FILE, "utf8"));
@@ -1104,7 +1122,7 @@ client.once("ready", () => {
 client.on("guildMemberAdd", async member => {
   try {
     let raidSettings = {};
-    try { raidSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-raid-settings.json"), "utf8")); } catch (_) {}
+    try { raidSettings = JSON.parse(fs.readFileSync(persistentFile("anti-raid-settings.json"), "utf8")); } catch (_) {}
     if (raidSettings[member.guild.id] && !member.user.bot) {
       const now = Date.now();
       if (!globalThis.__zoyaRaidJoins) globalThis.__zoyaRaidJoins = new Map();
@@ -1123,7 +1141,7 @@ client.on("guildMemberAdd", async member => {
   try {
     if (!globalThis.__zoyaAutoRoleSettings) {
       globalThis.__zoyaAutoRoleSettings = {};
-      try { globalThis.__zoyaAutoRoleSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "autorole-settings.json"), "utf8")); } catch (_) {}
+      try { globalThis.__zoyaAutoRoleSettings = JSON.parse(fs.readFileSync(persistentFile("autorole-settings.json"), "utf8")); } catch (_) {}
     }
     const roleId = globalThis.__zoyaAutoRoleSettings?.[member.guild.id];
     if (roleId) {
@@ -1559,7 +1577,7 @@ client.on("messageCreate", async message => {
   }
 
   // Auto-role and bulk role administration.
-  const AUTO_ROLE_FILE = path.join(__dirname, "autorole-settings.json");
+  const AUTO_ROLE_FILE = persistentFile("autorole-settings.json");
   if (!globalThis.__zoyaAutoRoleSettings) {
     globalThis.__zoyaAutoRoleSettings = {};
     try { globalThis.__zoyaAutoRoleSettings = JSON.parse(fs.readFileSync(AUTO_ROLE_FILE, "utf8")); } catch (_) {}
@@ -1676,7 +1694,7 @@ client.on("messageCreate", async message => {
     if(target.id===message.guild.ownerId||target.id===message.author.id||target.id===client.user.id||(!message.member.permissions.has(PermissionsBitField.Flags.Administrator)&&target.roles.highest.position>=message.member.roles.highest.position)||(action!=="warn"&&target.roles.highest.position>=me.roles.highest.position))return message.reply("Role hierarchy prevents this action. For timeout, my highest role must also be above the member.");
     const reason=message.content.slice(command.length).replace(/<@!?\d+>/,"").trim()||"No reason provided";
     try{
-      if(action==="warn"){const file=path.join(__dirname,"moderation-warnings.json");let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}data[message.guild.id]=data[message.guild.id]||{};data[message.guild.id][user.id]=data[message.guild.id][user.id]||[];data[message.guild.id][user.id].push({reason,moderator:message.author.id,at:Date.now()});fs.writeFileSync(file,JSON.stringify(data,null,2));const dmSent=await user.send({embeds:[embed("<:red_x:1581997772964499490> Official server warning","You received a warning in **"+message.guild.name+"**.\n**Reason:** "+reason)]}).then(()=>true).catch(()=>false);sendLog(message.guild,"Member warned","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply({embeds:[embed("<:green_check:1581300414131867779> Warning issued","Warning issued to "+user.tag+".\nDM: "+(dmSent?"Delivered":"Could not deliver (DMs closed)."))]});}
+      if(action==="warn"){const file=persistentFile("moderation-warnings.json");let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}data[message.guild.id]=data[message.guild.id]||{};data[message.guild.id][user.id]=data[message.guild.id][user.id]||[];data[message.guild.id][user.id].push({reason,moderator:message.author.id,at:Date.now()});fs.writeFileSync(file,JSON.stringify(data,null,2));const dmSent=await user.send({embeds:[embed("<:red_x:1581997772964499490> Official server warning","You received a warning in **"+message.guild.name+"**.\n**Reason:** "+reason)]}).then(()=>true).catch(()=>false);sendLog(message.guild,"Member warned","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply({embeds:[embed("<:green_check:1581300414131867779> Warning issued","Warning issued to "+user.tag+".\nDM: "+(dmSent?"Delivered":"Could not deliver (DMs closed)."))]});}
       if(action==="kick"){await target.kick(reason);sendLog(message.guild,"Member kicked","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply(user.tag+" was kicked.");}
       if(action==="ban"){await target.ban({reason,deleteMessageSeconds:0});sendLog(message.guild,"Member banned","**Member:** "+user.tag+"\n**Moderator:** "+message.author.tag+"\n**Reason:** "+reason);return message.reply(user.tag+" was banned.");}
       if(action==="timeout"){const minutes=Number(args[2]);if(!Number.isInteger(minutes)||minutes<1||minutes>40320)return message.reply("Usage: !timeout @member 1-40320 [reason]");const dmSent=await user.send({embeds:[embed("<:statusdown:1581998344546266264> Server timeout","You were timed out in **"+message.guild.name+"** for **"+minutes+" minutes**.\n**Reason:** "+reason)]}).then(()=>true).catch(()=>false);await target.timeout(minutes*60000,reason);sendLog(message.guild,"Member timed out","**Member:** "+user.tag+"\n**Duration:** "+minutes+" minutes\n**Moderator:** "+message.author.tag);return message.reply({embeds:[embed("Timeout applied",user.tag+" timed out for "+minutes+" minutes.\nDM: "+(dmSent?"Delivered":"Could not deliver (DMs closed)."))]});}
@@ -1726,7 +1744,7 @@ client.on("messageCreate", async message => {
     if (message.author.id !== message.guild.ownerId) {
       return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Only the actual server owner can configure Anti-Nuke notifications.")] });
     }
-    const file = path.join(__dirname, "anti-nuke-notifications.json");
+    const file = persistentFile("anti-nuke-notifications.json");
     let data = {};
     try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch (_) {}
     const sub = (notificationParts[3] || "").toLowerCase();
@@ -1746,7 +1764,7 @@ client.on("messageCreate", async message => {
   }
 
   // Owner-only Anti-Nuke control. This stores the requested mode per server.
-  const ANTI_NUKE_SETTINGS_FILE = path.join(__dirname, "anti-nuke-settings.json");
+  const ANTI_NUKE_SETTINGS_FILE = persistentFile("anti-nuke-settings.json");
   if (!globalThis.__empyreAntiNukeSettingsLoaded) {
     globalThis.__empyreAntiNukeSettingsLoaded = true;
     globalThis.__empyreAntiNukeSettings = {};
@@ -1776,7 +1794,7 @@ client.on("messageCreate", async message => {
   }
 
   // Owner-only Anti-Nuke whitelist management.
-  const ANTI_NUKE_FILE = path.join(__dirname, "anti-nuke-whitelist.json");
+  const ANTI_NUKE_FILE = persistentFile("anti-nuke-whitelist.json");
   if (!globalThis.__empyreWhitelistLoaded) {
     globalThis.__empyreWhitelistLoaded = true;
     globalThis.__empyreWhitelist = {};
@@ -2679,8 +2697,8 @@ async function setZoyaAutoMod(guild, enabled) {
   const owned = rules.filter(rule => rule.name.startsWith("Zoya AutoMod"));
   if (!enabled) {
     for (const rule of owned.values()) await rule.delete("Zoya AutoMod disabled by administrator");
-    let raidSettings = {}; try { raidSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-raid-settings.json"), "utf8")); } catch (_) {}
-    delete raidSettings[guild.id]; fs.writeFileSync(path.join(__dirname, "anti-raid-settings.json"), JSON.stringify(raidSettings, null, 2));
+    let raidSettings = {}; try { raidSettings = JSON.parse(fs.readFileSync(persistentFile("anti-raid-settings.json"), "utf8")); } catch (_) {}
+    delete raidSettings[guild.id]; fs.writeFileSync(persistentFile("anti-raid-settings.json"), JSON.stringify(raidSettings, null, 2));
     return "Zoya AutoMod is OFF. Its managed rules and Anti-Raid protection were disabled.";
   }
   const definitions = [
@@ -2702,8 +2720,8 @@ async function setZoyaAutoMod(guild, enabled) {
     if ((definition.triggerType === 3 || definition.triggerType === 5) && rules.some(rule => rule.triggerType === definition.triggerType)) continue;
     await guild.autoModerationRules.create(payload, "Zoya AutoMod setup");
   }
-  let raidSettings = {}; try { raidSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-raid-settings.json"), "utf8")); } catch (_) {}
-  raidSettings[guild.id] = true; fs.writeFileSync(path.join(__dirname, "anti-raid-settings.json"), JSON.stringify(raidSettings, null, 2));
+  let raidSettings = {}; try { raidSettings = JSON.parse(fs.readFileSync(persistentFile("anti-raid-settings.json"), "utf8")); } catch (_) {}
+  raidSettings[guild.id] = true; fs.writeFileSync(persistentFile("anti-raid-settings.json"), JSON.stringify(raidSettings, null, 2));
   return "Zoya AutoMod is ON. Anti-spam, anti-mention-spam, anti-link, anti-bad-words, anti-scam, and Anti-Raid protections are enabled.";
 }
 
@@ -3093,7 +3111,7 @@ client.on("interactionCreate", async interaction => {
   if (command === "autorole") {
     if(!member.permissions.has(PermissionsBitField.Flags.ManageRoles)) return interaction.reply({content:"Manage Roles permission required.",ephemeral:true});
     const sub=interaction.options.getSubcommand();
-    const file=path.join(__dirname,"autorole-settings.json");
+    const file=persistentFile("autorole-settings.json");
     let data={}; try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
     if(sub==="off"){delete data[guild.id];fs.writeFileSync(file,JSON.stringify(data,null,2));return interaction.reply({content:"Auto-role disabled.",ephemeral:true});}
     if(sub==="status"){const roleId=data[guild.id];return interaction.reply({content:roleId?"Auto-role: <@&"+roleId+">":"No auto-role configured.",ephemeral:true});}
@@ -3121,7 +3139,7 @@ client.on("interactionCreate", async interaction => {
   }
   if (command === "antinuke") {
     if(interaction.user.id!==guild.ownerId) return interaction.reply({content:"Only the actual server owner can manage Anti-Nuke.",ephemeral:true});
-    const action=interaction.options.getString("action",true),file=path.join(__dirname,"anti-nuke-settings.json");
+    const action=interaction.options.getString("action",true),file=persistentFile("anti-nuke-settings.json");
     let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
     if(action==="status") return interaction.reply({content:"Anti-Nuke is **"+(data[guild.id]===true?"ON":"OFF")+"**.",ephemeral:true});
     data[guild.id]=action==="on";fs.writeFileSync(file,JSON.stringify(data,null,2));
@@ -3129,7 +3147,7 @@ client.on("interactionCreate", async interaction => {
   }
   if (command === "antinuke-notify") {
     if(interaction.user.id!==guild.ownerId) return interaction.reply({content:"Only the actual server owner can configure Anti-Nuke notifications.",ephemeral:true});
-    const action=interaction.options.getString("action",true),file=path.join(__dirname,"anti-nuke-notifications.json");
+    const action=interaction.options.getString("action",true),file=persistentFile("anti-nuke-notifications.json");
     let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
     const cfg=data[guild.id]||{enabled:false,channelId:null};
     if(action==="status") return interaction.reply({content:"Anti-Nuke notifications are **"+(cfg.enabled?"ON":"OFF")+"**. Channel: "+(cfg.channelId?"<#"+cfg.channelId+">":"Not set")+".",ephemeral:true});
@@ -3145,7 +3163,7 @@ client.on("interactionCreate", async interaction => {
   }
   if (command === "antinuke-whitelist") {
     if(interaction.user.id!==guild.ownerId) return interaction.reply({content:"Only the actual server owner can manage the Anti-Nuke whitelist.",ephemeral:true});
-    const action=interaction.options.getString("action",true),file=path.join(__dirname,"anti-nuke-whitelist.json");
+    const action=interaction.options.getString("action",true),file=persistentFile("anti-nuke-whitelist.json");
     let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
     const ids=new Set(data[guild.id]||[]);
     if(action==="list") return interaction.reply({content:ids.size?"Trusted users:\\n"+[...ids].map(id=>"<@"+id+"> ("+id+")").join("\\n"):"The Anti-Nuke whitelist is empty.",ephemeral:true});
@@ -3435,7 +3453,7 @@ client.on("interactionCreate", async interaction => {
     const reason=(interaction.options.getString("reason")||"No reason provided").slice(0,500)+" | Moderator: "+interaction.user.tag;
     try {
       if(command==="warn") {
-        const file=path.join(__dirname,"moderation-warnings.json");let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
+        const file=persistentFile("moderation-warnings.json");let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
         data[guild.id]=data[guild.id]||{};data[guild.id][user.id]=data[guild.id][user.id]||[];data[guild.id][user.id].push({reason,moderator:interaction.user.id,at:Date.now()});fs.writeFileSync(file,JSON.stringify(data,null,2));
         const dmSent=await user.send({embeds:[embed("<:red_x:1581997772964499490> Official server warning","You received a warning in **"+guild.name+"**.\n**Reason:** "+reason)]}).then(()=>true).catch(()=>false);
         sendLog(guild,"Member warned","**Member:** "+user.tag+"\n**Moderator:** "+interaction.user.tag+"\n**Reason:** "+reason);
