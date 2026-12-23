@@ -284,17 +284,32 @@ const lavalinkHost = rawLavalinkHost.replace("https://", "").replace("http://", 
 const lavalinkPort = Number(process.env.LAVALINK_PORT || 443);
 const lavalinkPassword = process.env.LAVALINK_PASSWORD || process.env.LAVALINK_AUTHORIZATION || process.env.LAVALINK_SECRET;
 
-client.lavalink = new LavalinkManager({
-  nodes: [{
-    id: "zoya-railway",
-    host: lavalinkHost,
-    port: lavalinkPort,
-    authorization: lavalinkPassword,
-    secure: String(process.env.LAVALINK_SECURE ?? (lavalinkPort === 443 ? "true" : "false")).toLowerCase() === "true",
+const lavalinkNodes = [{
+  id: "lavalink-primary",
+  host: lavalinkHost,
+  port: lavalinkPort,
+  authorization: lavalinkPassword,
+  secure: String(process.env.LAVALINK_SECURE ?? (lavalinkPort === 443 ? "true" : "false")).toLowerCase() === "true",
+  requestTimeout: 10000,
+  retryAmount: 10,
+  retryDelay: 5000
+}];
+if (process.env.LAVALINK2_HOST && process.env.LAVALINK2_PASSWORD) {
+  const host2 = process.env.LAVALINK2_HOST.replace("https://", "").replace("http://", "").replace("wss://", "").replace("ws://", "").split("/")[0];
+  const port2 = Number(process.env.LAVALINK2_PORT || 443);
+  lavalinkNodes.push({
+    id: "lavalink-secondary",
+    host: host2,
+    port: port2,
+    authorization: process.env.LAVALINK2_PASSWORD,
+    secure: String(process.env.LAVALINK2_SECURE ?? (port2 === 443 ? "true" : "false")).toLowerCase() === "true",
     requestTimeout: 10000,
     retryAmount: 10,
     retryDelay: 5000
-  }],
+  });
+}
+client.lavalink = new LavalinkManager({
+  nodes: lavalinkNodes,
   sendToShard: (guildId, payload) => client.guilds.cache.get(guildId)?.shard?.send(payload),
   client: { id: process.env.CLIENT_ID || process.env.DISCORD_CLIENT_ID || "0", username: "ZOYA BOT" },
   autoSkip: true,
