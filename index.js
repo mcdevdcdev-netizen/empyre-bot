@@ -2357,15 +2357,21 @@ client.on("messageCreate", async message => {
   }
 
   if (command === "!ping") {
-    const latency = client.ws.ping;
-    return message.reply({
+    const startedAt = Date.now();
+    const reply = await message.reply("🏓 Measuring latency...");
+    const responseLatency = Date.now() - startedAt;
+    const wsPing = Number(client.ws.ping);
+    const wsText = Number.isFinite(wsPing) && wsPing >= 0 ? wsPing + " ms" : "Measuring...";
+    return reply.edit({
+      content: null,
       embeds: [
         zoyaEmbed(new EmbedBuilder())
           .setColor(0x5865F2)
           .setTitle("<:discord:1581994416183181372> Zoya Bot • Pong!")
           .setDescription(
             "<a:18:1581298552519270440> **Connection:** Online\n" +
-            "<:ms_tick:1581299667256484012> **WebSocket latency:** `" + latency + "ms`"
+            "<:ms_tick:1581299667256484012> **Response latency:** `" + responseLatency + " ms`\n" +
+            "<:ms_tick:1581299667256484012> **WebSocket latency:** `" + wsText + "`"
           )
           .setFooter({ text: "Zoya Bot • System Status" })
           .setTimestamp()
@@ -3238,7 +3244,14 @@ client.on("interactionCreate", async interaction => {
     const access = await canUsePremiumFeature(guild.id, interaction.user.id);
     if (!access.allowed) return interaction.reply({ embeds: [premiumVoteEmbed(premiumFeature, access.configured, access.error)], ephemeral: true });
   }
-  if (command === "ping") return interaction.reply({embeds:[zoyaEmbed(new EmbedBuilder()).setColor(0x5865F2).setTitle("Zoya Bot • Pong!").setDescription("WebSocket latency: "+client.ws.ping+"ms")]});
+  if (command === "ping") {
+    const startedAt = Date.now();
+    await interaction.deferReply();
+    const responseLatency = Date.now() - startedAt;
+    const wsPing = Number(client.ws.ping);
+    const wsText = Number.isFinite(wsPing) && wsPing >= 0 ? wsPing + " ms" : "Measuring...";
+    return interaction.editReply({embeds:[zoyaEmbed(new EmbedBuilder()).setColor(0x5865F2).setTitle("Zoya Bot • Pong!").setDescription("Response latency: `"+responseLatency+" ms`\nWebSocket latency: `"+wsText+"`")]});
+  }
   if (command === "make") {
     const prompt = interaction.options.getString("prompt", true).trim();
     const lastImage = imageCooldowns.get(interaction.user.id) || 0;
