@@ -968,6 +968,46 @@ function embed(title, description) {
     .setTimestamp();
 }
 
+const ZOYA_EMOJI = {
+  brand: "<:amethyst:1581300245575372811>",
+  success: "<:green_check:1581300414131867779>",
+  error: "<:red_x:1581997772964499490>",
+  warning: "<:blocky_danger:1582827150749466904>",
+  settings: "<a:config:1581298831260254241>",
+  music: "<a:minecreft:1581298392271691919>",
+  minecraft: "<a:minecreft:1581298392271691919>",
+  youtube: "<:vm_announce:1581298965343899698>",
+  premium: "<:nitro:1581298495183392917>",
+  moderation: "<:caze_wrench:1581597032752087101>",
+  ticket: "<:crystal:1581299669210767541>",
+  welcome: "<a:boost:1581997922742960288>",
+  invite: "<:1stplace:1581299164925665381>",
+  info: "<:question:1582792900620845127>",
+  online: "<a:online:1581298615928885379>",
+  ping: "<:ms_tick:1581299667256484012>",
+  image: "<:amethyst:1581300245575372811>"
+};
+
+function zoyaReplyEmoji(text) {
+  const value = String(text || "").toLowerCase();
+  if (/minecraft|mcstatus|server ip|player|java server/.test(value)) return ZOYA_EMOJI.minecraft;
+  if (/youtube|video alert|live alert/.test(value)) return ZOYA_EMOJI.youtube;
+  if (/music|track|queue|playing|voice channel/.test(value)) return ZOYA_EMOJI.music;
+  if (/premium|upgrade|subscription/.test(value)) return ZOYA_EMOJI.premium;
+  if (/ticket|support/.test(value)) return ZOYA_EMOJI.ticket;
+  if (/welcome|member joined|autorole/.test(value)) return ZOYA_EMOJI.welcome;
+  if (/moderation|warn|kick|ban|timeout|purge|antinuke|automod|permission/.test(value)) return ZOYA_EMOJI.moderation;
+  if (/invite|leaderboard|rank|team|points/.test(value)) return ZOYA_EMOJI.invite;
+  if (/image|generated|prompt|ai/.test(value)) return ZOYA_EMOJI.image;
+  if (/ping|latency|websocket/.test(value)) return ZOYA_EMOJI.ping;
+  if (/error|failed|cannot|could not|invalid|denied|unavailable|not configured/.test(value)) return ZOYA_EMOJI.error;
+  if (/success|enabled|saved|created|removed|completed|connected|activated|configured/.test(value)) return ZOYA_EMOJI.success;
+  if (/status|online|offline|maintenance|downtime/.test(value)) return ZOYA_EMOJI.online;
+  if (/setup|configure|settings|channel/.test(value)) return ZOYA_EMOJI.settings;
+  if (/help|guide|rules|information|server info/.test(value)) return ZOYA_EMOJI.info;
+  return ZOYA_EMOJI.brand;
+}
+
 
 const ANNOUNCEMENT_DATA_DIR = process.env.ANNOUNCEMENT_DATA_DIR || "/data";
 try { fs.mkdirSync(ANNOUNCEMENT_DATA_DIR, { recursive: true }); } catch (_) {}
@@ -1605,10 +1645,10 @@ client.on("messageCreate", async message => {
   // Make every prefix-command text response an embed while preserving existing embeds/components/files.
   const originalMessageReply = message.reply.bind(message);
   message.reply = payload => {
-    if (typeof payload === "string") return originalMessageReply({ embeds: [embed("<a:config:1581298831260254241> Zoya Bot", payload)] });
+    if (typeof payload === "string") return originalMessageReply({ embeds: [embed(zoyaReplyEmoji(payload) + " Zoya Bot", payload)] });
     if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
       const { content, ...rest } = payload;
-      return originalMessageReply({ ...rest, embeds: [embed("<a:config:1581298831260254241> Zoya Bot", content)] });
+      return originalMessageReply({ ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] });
     }
     return originalMessageReply(payload);
   };
@@ -3090,10 +3130,10 @@ client.on("interactionCreate", async interaction => {
     const originalReply = interaction.reply.bind(interaction);
     const originalEditReply = interaction.editReply.bind(interaction);
     const asZoyaEmbed = payload => {
-      if (typeof payload === "string") return { embeds: [embed("<a:config:1581298831260254241>️ Zoya Bot", payload)] };
+      if (typeof payload === "string") return { embeds: [embed(zoyaReplyEmoji(payload) + " Zoya Bot", payload)] };
       if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
         const { content, ...rest } = payload;
-        return { ...rest, embeds: [embed("<a:config:1581298831260254241>️ Zoya Bot", content)] };
+        return { ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] };
       }
       return payload;
     };
@@ -3314,38 +3354,38 @@ client.on("interactionCreate", async interaction => {
       .setColor(0x7C4DFF)
       .setTitle("<a:article_gif:1581998449178714226> ZOYA BOT • COMPLETE COMMAND GUIDE")
       .setDescription(
-        "**GENERAL & AI**\n" +
+        "**<:amethyst:1581300245575372811> GENERAL & AI**\n" +
         "`/help`, `!help` — Open command guide\n" +
         "`/ping`, `!ping` — Check bot latency\n" +
         "`/ai action:on|off`, `!ai on|off` — Toggle AI chat\n" +
         "`/make prompt`, `!make <prompt>` — Generate an AI image\n\n" +
-        "**WELCOME, LOGS & STATUS**\n" +
+        "**<a:boost:1581997922742960288> WELCOME, LOGS & STATUS**\n" +
         "`/welcome` — Configure welcome messages; `!welcome ...` also works\n" +
         "`/logs on|off|channel`, `!logs ...` — Configure server logs\n" +
         "`/status on|off|channel`, `!status ...` — Auto-restoring live status\n" +
         "`/autorole set|off|status`, `!autorole ...` — Automatic member role\n" +
         "`/server icon|info`, `!server icon|info` — Server information\n\n" +
-        "**TICKETS**\n" +
+        "**<:crystal:1581299669210767541> TICKETS**\n" +
         "`/ticket setup role`, `!ticket setup @Role` — Configure ticket system\n" +
         "`/ticket panel`, `!ticket panel` — Post ticket panel\n" +
         "`/ticket claim|close|reopen|add|remove|delete` — Manage tickets\n" +
         "`!ticket claim|close|reopen|add|remove|delete` — Prefix ticket controls\n\n" +
-        "**INVITES & ANNOUNCEMENTS**\n" +
+        "**<:1stplace:1581299164925665381> INVITES & ANNOUNCEMENTS**\n" +
         "`/invite tracking ...`, `!invite tracking ...` — Configure invite tracking\n" +
         "`/invite stats info|leaderboard`, `!invite info|leaderboard` — Invite statistics\n" +
         "`/offline announce|status|cancel|channel`, `!offline ...` — Planned downtime\n" +
         "`/maintenance start|status|end|channel`, `!maintenance ...` — Maintenance notices\n\n" +
-        "**MODERATION & SECURITY**\n" +
+        "**<:caze_wrench:1581597032752087101> MODERATION & SECURITY**\n" +
         "`/automod action:on|off|status` — Configure Discord AutoMod\n" +
         "`/purge amount`, `!purge amount` — Delete recent messages\n" +
         "`/warn`, `/kick`, `/ban`, `/timeout`, `/untimeout` and matching `!` commands — Member moderation\n" +
         "`/lock`, `/unlock`, `/slowmode` and `!lock`, `!unlock`, `!slowmode` — Channel controls\n" +
         "`/antinuke`, `!antinuke` — Server-owner Anti-Nuke control\n" +
         "`/antinuke-notify`, `!antinuke-notify` — Configure attack alerts\n`/antinuke-whitelist`, `!antinuke-whitelist` — Manage trusted users\n\n" +
-        "**MUSIC & VOICE**\n" +
+        "**<a:minecreft:1581298392271691919> MUSIC & VOICE**\n" +
         "`/music`, `!music` — Play, pause, resume, skip, stop, queue, shuffle, loop and volume\n" +
         "`/afkvc`, `!afkvc` — Configure persistent AFK voice connection\n\n" +
-        "**COMMUNITY**\n" +
+        "**<:discord:1581994416183181372> COMMUNITY**\n" +
         "`/giveaway ...`, `!giveaway ...` — Start and manage giveaways\n" +
         "`/team ...`, `!team ...` — Teams, points and leaderboard\n`/teamsetup`, `!teamsetup`, `/leaderboard`, `!leaderboard` — Setup and rankings\n" +
         "`/youtube ...`, `!youtube ...` — YouTube upload and live alerts\n" +
