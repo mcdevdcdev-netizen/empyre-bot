@@ -1228,7 +1228,7 @@ client.once("clientReady", async () => {
   });
 });
 
-client.once("ready", () => {
+client.once("clientReady", () => {
   startStatusRefreshLoop();
   startMinecraftPanelLoop();
   restoreGiveaways(client);
@@ -2338,11 +2338,11 @@ client.on("messageCreate", async message => {
     if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply("Manage Server permission required.");
     const parts = message.content.slice(command.length).trim().split("|").map(v => v.trim());
     let target = message.mentions.channels.first() || message.channel;
-    if (parts[0] && /^<#\\d+>$/.test(parts[0])) parts.shift();
+    if (parts[0] && /^<#\d+>$/.test(parts[0])) parts.shift();
     const title = parts[0] || "";
     const body = parts[1] || "";
     const colorText = (parts[2] || "7C4DFF").replace(/^#/, "");
-    const everyone = /(?:^|\\s)@everyone(?:\\s|$)/i.test(message.content);
+    const everyone = /(?:^|\s)@everyone(?:\s|$)/i.test(message.content);
     if (!title || !body) return message.reply("Usage: `!announce [#channel] | TITLE | MESSAGE | HEXCOLOUR`");
     if (!/^[0-9a-f]{6}$/i.test(colorText)) return message.reply("Use a valid six-digit hex colour, e.g. 7C4DFF.");
     if (everyone && !message.member.permissions.has(PermissionsBitField.Flags.MentionEveryone)) return message.reply("Mention Everyone permission is required to use @everyone.");
@@ -2374,7 +2374,7 @@ client.on("messageCreate", async message => {
   }
 
   if (command === "!make") {
-    const prompt = message.content.trim().replace(/^!make(?:\\s+images)?\\s*/i, "").trim();
+    const prompt = message.content.trim().replace(/^!make(?:\s+images)?\s*/i, "").trim();
     if (!prompt) return message.reply({ embeds: [embed("<:amethyst:1581300245575372811> Zoya AI Image Studio", "Use `!make Naruto` or `!make images a cinematic Minecraft village at sunset`.")] });
     if (prompt.length > 1500) return message.reply({ embeds: [embed("Prompt too long", "Keep your image description under 1,500 characters.")] });
     const lastImage = imageCooldowns.get(message.author.id) || 0;
@@ -2382,18 +2382,18 @@ client.on("messageCreate", async message => {
     const waitMs = imageCooldownMs - (Date.now() - lastImage);
     if (waitMs > 0) return message.reply({ embeds: [embed("Please wait", "You can generate another image in **" + Math.ceil(waitMs / 1000) + " seconds**.")] });
     imageCooldowns.set(message.author.id, Date.now());
-    const status = await message.reply({ embeds: [embed("<a:config:1581298831260254241> Creating your image...", "Requested by " + message.author + "\\n**Prompt:** " + prompt.slice(0, 900) + "\\n\\nUsing the Zoya Image Studio. This may take a little while.")] });
+    const status = await message.reply({ embeds: [embed("<a:config:1581298831260254241> Creating your image...", "Requested by " + message.author + "\n**Prompt:** " + prompt.slice(0, 900) + "\n\nUsing the Zoya Image Studio. This may take a little while.")] });
     try {
       await message.channel.sendTyping();
       const result = await generateZoyaImage(prompt);
       await status.edit({
-        embeds: [embed("<:green_check:1581300414131867779> Image created", "**Prompt:** " + prompt.slice(0, 900) + "\\n**Created for:** " + message.author.tag + "\\n**Engine:** " + result.model)],
+        embeds: [embed("<:green_check:1581300414131867779> Image created", "**Prompt:** " + prompt.slice(0, 900) + "\n**Created for:** " + message.author.tag + "\n**Engine:** " + result.model)],
         files: [{ attachment: result.buffer, name: "zoya-ai-image." + result.ext }]
       });
     } catch (error) {
       console.error("[AI IMAGE] Generation failed:", error);
       imageCooldowns.delete(message.author.id);
-      await status.edit({ embeds: [embed("<:red_x:1581997772964499490> Image generation failed", (error.message || "Unknown error").slice(0, 1200) + "\\n\\nPlease try again later.")] }).catch(() => {});
+      await status.edit({ embeds: [embed("<:red_x:1581997772964499490> Image generation failed", (error.message || "Unknown error").slice(0, 1200) + "\n\nPlease try again later.")] }).catch(() => {});
     }
     return;
   }
@@ -2621,8 +2621,8 @@ client.on("messageCreate", async message => {
         const queued = await enqueueMusicResult(player, result, message.author);
         const playlist = result.tracks.length > 1 || result.loadType === "playlist";
         return message.reply({ embeds: [embed(queued.started ? "Starting music" : "Added to queue",
-          "**" + queued.title + "**" + (playlist ? "\\nTracks added: **" + queued.added + "** (maximum 100 per request)." : "") +
-          (queued.started ? "\\nConnecting to the audio source..." : ""))] });
+          "**" + queued.title + "**" + (playlist ? "\nTracks added: **" + queued.added + "** (maximum 100 per request)." : "") +
+          (queued.started ? "\nConnecting to the audio source..." : ""))] });
       } catch (error) {
         console.error("[LAVALINK MUSIC]", error);
         return message.reply({ embeds: [embed("Music error", error.message || "Could not load this track. Check Lavalink and voice permissions.")] });
@@ -2637,8 +2637,8 @@ client.on("messageCreate", async message => {
     if (sub === "queue") {
       const current = player.queue.current;
       const tracks = Array.isArray(player.queue.tracks) ? player.queue.tracks : [];
-      const upcoming = tracks.slice(0, 10).map((track, index) => "**" + (index + 1) + ".** " + (track.info?.title || "Unknown track")).join("\\n");
-      return message.reply({ embeds: [embed("Music Queue", (current ? "**Now Playing:** " + current.info.title : "**Nothing is playing**") + (upcoming ? "\\n\\n**Up Next:**\\n" + upcoming : "\\n\\nQueue is empty."))] });
+      const upcoming = tracks.slice(0, 10).map((track, index) => "**" + (index + 1) + ".** " + (track.info?.title || "Unknown track")).join("\n");
+      return message.reply({ embeds: [embed("Music Queue", (current ? "**Now Playing:** " + current.info.title : "**Nothing is playing**") + (upcoming ? "\n\n**Up Next:**\n" + upcoming : "\n\nQueue is empty."))] });
     }
     if (sub === "shuffle") {
       if (!Array.isArray(player.queue.tracks) || player.queue.tracks.length < 2) return message.reply({ embeds: [embed("Shuffle", "Add at least two upcoming tracks first.")] });
@@ -2691,8 +2691,8 @@ client.on("messageCreate", async message => {
     }
 
     sendLog(message.guild, "<:caze_wrench:1581597032752087101> Moderation • Messages purged",
-      "**Moderator:** " + message.author.tag + " (" + message.author.id + ")\\n" +
-      "**Channel:** " + message.channel + "\\n**Messages deleted:** " + removed);
+      "**Moderator:** " + message.author.tag + " (" + message.author.id + ")\n" +
+      "**Channel:** " + message.channel + "\n**Messages deleted:** " + removed);
     const notice = await message.channel.send({ embeds: [embed("<:green_check:1581300414131867779> Purge completed", "Deleted **" + removed + "** messages.")] });
     setTimeout(() => notice.delete().catch(() => {}), 5000);
     return;
@@ -3249,7 +3249,7 @@ client.on("interactionCreate", async interaction => {
     await interaction.deferReply();
     try {
       const result = await generateZoyaImage(prompt);
-      return interaction.editReply({ embeds: [embed("<:green_check:1581300414131867779> Image created", "**Prompt:** " + prompt.slice(0, 900) + "\\n**Created for:** " + interaction.user.tag + "\\n**Engine:** " + result.model)], files: [{ attachment: result.buffer, name: "zoya-ai-image." + result.ext }] });
+      return interaction.editReply({ embeds: [embed("<:green_check:1581300414131867779> Image created", "**Prompt:** " + prompt.slice(0, 900) + "\n**Created for:** " + interaction.user.tag + "\n**Engine:** " + result.model)], files: [{ attachment: result.buffer, name: "zoya-ai-image." + result.ext }] });
     } catch (error) {
       console.error("[AI IMAGE] Slash generation failed:", error);
       imageCooldowns.delete(interaction.user.id);
@@ -3348,7 +3348,7 @@ client.on("interactionCreate", async interaction => {
     const action=interaction.options.getString("action",true),file=persistentFile("anti-nuke-whitelist.json");
     let data={};try{data=JSON.parse(fs.readFileSync(file,"utf8"));}catch(_){}
     const ids=new Set(data[guild.id]||[]);
-    if(action==="list") return interaction.reply({content:ids.size?"Trusted users:\\n"+[...ids].map(id=>"<@"+id+"> ("+id+")").join("\\n"):"The Anti-Nuke whitelist is empty.",ephemeral:true});
+    if(action==="list") return interaction.reply({content:ids.size?"Trusted users:\n"+[...ids].map(id=>"<@"+id+"> ("+id+")").join("\n"):"The Anti-Nuke whitelist is empty.",ephemeral:true});
     const user=interaction.options.getUser("user");
     if(!user) return interaction.reply({content:"Select a user with /antinuke-whitelist action:"+action+" user:@member.",ephemeral:true});
     if(user.bot||user.id===guild.ownerId) return interaction.reply({content:"Bots and the server owner do not need to be whitelisted.",ephemeral:true});
