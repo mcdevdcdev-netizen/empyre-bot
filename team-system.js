@@ -155,11 +155,12 @@ function trackTeamMessage(m,embed){
 async function handleTeamInteraction(interaction, embed) {
  if (!interaction.guild) return interaction.reply({ content: "Use this command inside a server.", ephemeral: true });
  const isSetup = interaction.commandName === "teamsetup";
- const sub = isSetup ? "setup" : interaction.options.getSubcommand();
+ const isLeaderboard = interaction.commandName === "leaderboard";
+ const sub = isSetup ? "setup" : isLeaderboard ? "leaderboard" : interaction.options.getSubcommand();
  const name = interaction.options.getString("name") || "";
  const teamName = interaction.options.getString("team") || "";
  const user = interaction.options.getUser("user");
- let content = isSetup ? "!teamsetup" : "!team " + sub;
+ let content = isSetup ? "!teamsetup" : isLeaderboard ? "!leaderboard" : "!team " + sub;
  if (["create", "accept", "info", "rename"].includes(sub) && name) content += " " + name;
  if (["invite", "kick"].includes(sub) && user) content += " <@" + user.id + ">";
  if (["addpoints", "removepoints"].includes(sub)) content += " " + teamName + " " + interaction.options.getInteger("points", true);
