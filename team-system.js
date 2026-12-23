@@ -1,7 +1,20 @@
 const fs = require("fs");
 const path = require("path");
+const DATA_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH || "/data";
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (_) {}
+function persistentFile(name) {
+  const target = path.join(DATA_DIR, name);
+  const legacy = path.join(__dirname, name);
+  try {
+    if (!fs.existsSync(target) && fs.existsSync(legacy)) fs.copyFileSync(legacy, target);
+  } catch (error) {
+    console.error("[DATA] Could not migrate " + name + ":", error?.message || error);
+  }
+  return target;
+}
+
 const { ChannelType, PermissionsBitField } = require("discord.js");
-const FILE = path.join(__dirname, "team-system.json");
+const FILE = persistentFile("team-system.json");
 const state = { guilds: {} };
 const livePointMessages = new Map();
 try { const saved = JSON.parse(fs.readFileSync(FILE, "utf8")); if (saved?.guilds) state.guilds = saved.guilds; } catch (_) {}
