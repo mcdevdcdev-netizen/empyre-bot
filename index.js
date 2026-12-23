@@ -2888,7 +2888,8 @@ client.on("messageCreate", async message => {
     if (sub === "volume") {
       if (args[2] === undefined) return message.reply({ embeds: [embed("Volume", "Current volume: **" + player.volume + "%**.")] });
       const volume = Number(args[2]);
-      if (!Number.isInteger(volume) || volume < 0 || volume > 100) return message.reply({ embeds: [embed("Invalid volume", "Choose 0 to 100.")] });
+      const maxVolume = isPremiumGuild(gid) ? 500 : 100;
+      if (!Number.isInteger(volume) || volume < 0 || volume > maxVolume) return message.reply({ embeds: [embed("Invalid volume", isPremiumGuild(gid) ? "Premium servers can use 0 to 500." : "Free servers can use 0 to 100. Premium unlocks up to 500%.")] });
       musicVolumes.set(gid, volume);
       await player.setVolume(volume);
       return message.reply({ embeds: [embed("Volume updated", "Volume: **" + volume + "%**.")] });
@@ -3181,6 +3182,15 @@ const commands = [
       new SlashCommandBuilder().setName("announce").setDescription("Send a custom server announcement").addChannelOption(o => o.setName("channel").setDescription("Destination text channel").setRequired(true)).addStringOption(o => o.setName("title").setDescription("Announcement title").setRequired(true).setMaxLength(256)).addStringOption(o => o.setName("message").setDescription("Announcement message").setRequired(true).setMaxLength(4000)).addStringOption(o => o.setName("color").setDescription("Hex colour, e.g. 7C4DFF").setMaxLength(7)).addBooleanOption(o => o.setName("everyone").setDescription("Mention @everyone")),
       new SlashCommandBuilder().setName("purge").setDescription("Delete recent messages").addIntegerOption(o => o.setName("amount").setDescription("1 to 500").setMinValue(1).setMaxValue(500).setRequired(true)),
       new SlashCommandBuilder().setName("play").setDescription("Play a song or music URL").addStringOption(o => o.setName("query").setDescription("Song name or music URL").setRequired(true)),
+      new SlashCommandBuilder().setName("pause").setDescription("Pause the current song"),
+      new SlashCommandBuilder().setName("resume").setDescription("Resume the paused song"),
+      new SlashCommandBuilder().setName("skip").setDescription("Skip the current song"),
+      new SlashCommandBuilder().setName("stop").setDescription("Stop music, clear the queue and leave voice"),
+      new SlashCommandBuilder().setName("vol").setDescription("Set or view music volume (Premium up to 500%)").addIntegerOption(o => o.setName("percent").setDescription("Volume: 0-100 free, 0-500 Premium").setMinValue(0).setMaxValue(500).setRequired(false)),
+      new SlashCommandBuilder().setName("queue").setDescription("Show the music queue"),
+      new SlashCommandBuilder().setName("nowplaying").setDescription("Show the currently playing song"),
+      new SlashCommandBuilder().setName("shuffle").setDescription("Shuffle upcoming songs"),
+      new SlashCommandBuilder().setName("loop").setDescription("Set music repeat mode").addStringOption(o => o.setName("mode").setDescription("Repeat mode").setRequired(true).addChoices({name:"Off",value:"off"},{name:"Track",value:"track"},{name:"Queue",value:"queue"})),
       new SlashCommandBuilder().setName("giveaway").setDescription("Create and manage custom giveaways")
         .addSubcommand(sc => sc.setName("start").setDescription("Start a giveaway")
           .addStringOption(o => o.setName("duration").setDescription("Duration such as 30m, 2h, or 1d (max 30d)").setRequired(true))
@@ -3481,7 +3491,7 @@ client.on("interactionCreate", async interaction => {
         "`/antinuke`, `!antinuke` — Server-owner Anti-Nuke control\n" +
         "`/antinuke-notify`, `!antinuke-notify` — Configure attack alerts\n`/antinuke-whitelist`, `!antinuke-whitelist` — Manage trusted users\n\n" +
         "**<a:minecreft:1581298392271691919> MUSIC & VOICE**\n" +
-        "`/play`, `!music` — Play, pause, resume, skip, stop, queue, shuffle, loop and volume\n" +
+        "`/play`, `/pause`, `/resume`, `/skip`, `/stop`, `/vol`, `/queue`, `/nowplaying`, `/shuffle`, `/loop` — Full music controls\n" +
         "`/afkvc`, `!afkvc` — Configure persistent AFK voice connection\n\n" +
         "**<:discord:1581994416183181372> COMMUNITY**\n" +
         "`/giveaway ...`, `!giveaway ...` — Start and manage giveaways\n" +
@@ -3949,6 +3959,79 @@ client.on("interactionCreate", async interaction => {
     sendLog(guild,"Moderation • Messages purged","**Moderator:** "+interaction.user.tag+"\n**Channel:** "+interaction.channel+"\n**Messages deleted:** "+removed);
     return interaction.editReply("Purge completed. Deleted "+removed+" messages.");
   }
+  if (["pause", "resume", "skip", "stop", "vol", "queue", "nowplaying", "shuffle", "loop"].includes(command)) {
+    if (!guild) return interaction.reply({ content: "Use this command inside a server.", ephemeral: true });
+    const gid = guild.id;
+    const player = client.lavalink.getPlayer(gid);
+    if (command === "vol" && !player) {
+      const requested = interaction.options.getInteger("percent");
+      if (requested === null) return interaction.reply({ embeds: [embed("Music Volume", "No active player. Start a song with /play first.")], ephemeral: true });
+    }
+    if (!player) return interaction.reply({ embeds: [embed("Nothing playing", "Start music with /play first.")], ephemeral: true });
+    const voice = member.voice?.channel;
+    if (command !== "vol" && command !== "queue" && command !== "nowplaying" && (!voice || voice.id !== player.voiceChannelId)) {
+      return interaction.reply({ content: "Join the same voice channel as the bot to control playback.", ephemeral: true });
+    }
+    try {
+      if (command === "pause") {
+        if (!player.playing) return interaction.reply({ embeds: [embed("Nothing playing", "There is no active song to pause.")], ephemeral: true });
+        await player.pause();
+        return interaction.reply({ embeds: [embed("Paused", "Playback has been paused. Use /resume to continue.")] });
+      }
+      if (command === "resume") {
+        if (!player.paused) return interaction.reply({ embeds: [embed("Not paused", "The player is not paused.")] });
+        await player.resume();
+        return interaction.reply({ embeds: [embed("Resumed", "Playback has resumed.")] });
+      }
+      if (command === "skip") {
+        if (!player.queue.current) return interaction.reply({ embeds: [embed("Nothing playing", "There is no current song to skip.")], ephemeral: true });
+        await player.skip();
+        return interaction.reply({ embeds: [embed("Skipped", "Moving to the next song.")] });
+      }
+      if (command === "stop") {
+        await player.stopPlaying(true, false);
+        await player.disconnect();
+        musicVolumes.delete(gid);
+        return interaction.reply({ embeds: [embed("Stopped", "Playback stopped, queue cleared and the bot left voice.")] });
+      }
+      if (command === "vol") {
+        const requested = interaction.options.getInteger("percent");
+        const premium = isPremiumGuild(gid);
+        const maxVolume = premium ? 500 : 100;
+        if (requested === null) return interaction.reply({ embeds: [embed("Music Volume", "Current volume: **" + (musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME) + "%**. Maximum: **" + maxVolume + "%**" + (premium ? " (Premium)" : " (Free)"))], ephemeral: true });
+        if (requested < 0 || requested > maxVolume) return interaction.reply({ embeds: [embed("Volume limit", premium ? "Premium servers can use 0–500% volume." : "Free servers can use 0–100%. Upgrade this server to Premium for up to 500%.")], ephemeral: true });
+        musicVolumes.set(gid, requested);
+        await player.setVolume(requested);
+        return interaction.reply({ embeds: [embed("Volume updated", "Music volume set to **" + requested + "%**" + (requested > 100 ? ". High volume may distort audio." : "."))] });
+      }
+      if (command === "queue") {
+        const current = player.queue.current;
+        const tracks = Array.isArray(player.queue.tracks) ? player.queue.tracks : [];
+        const upcoming = tracks.slice(0, 10).map((track, index) => "**" + (index + 1) + ".** " + (track.info?.title || "Unknown track")).join("\n");
+        return interaction.reply({ embeds: [embed("Music Queue", (current ? "**Now Playing:** " + current.info.title : "**Nothing is playing**") + (upcoming ? "\n\n**Up Next:**\n" + upcoming : "\n\nQueue is empty."))] });
+      }
+      if (command === "nowplaying") {
+        const track = player.queue.current;
+        return interaction.reply({ embeds: [embed("Now Playing", track ? "**" + track.info.title + "**" : "Nothing is playing.")] });
+      }
+      if (command === "shuffle") {
+        if (!Array.isArray(player.queue.tracks) || player.queue.tracks.length < 2) return interaction.reply({ embeds: [embed("Shuffle", "Add at least two upcoming songs first.")], ephemeral: true });
+        if (typeof player.queue.shuffle !== "function") return interaction.reply({ embeds: [embed("Shuffle unavailable", "This Lavalink queue version does not support shuffle.")], ephemeral: true });
+        await player.queue.shuffle();
+        return interaction.reply({ embeds: [embed("Shuffled", "Upcoming songs have been shuffled.")] });
+      }
+      if (command === "loop") {
+        const mode = interaction.options.getString("mode", true);
+        player.setRepeatMode(mode);
+        return interaction.reply({ embeds: [embed("Loop updated", "Repeat mode: **" + mode + "**.")] });
+      }
+    } catch (error) {
+      console.error("[MUSIC SLASH]", command, error);
+      const message = "Music command failed: " + String(error?.message || error).slice(0, 300);
+      return interaction.reply({ embeds: [embed("Music error", message)], ephemeral: true }).catch(() => interaction.followUp({ content: message, ephemeral: true }));
+    }
+  }
+
   if (command === "play") {
     const gid = guild.id, voice = member.voice?.channel;
     const query = interaction.options.getString("query", true).trim();
@@ -3993,7 +4076,7 @@ client.on("interactionCreate", async interaction => {
       "`!team kick @user` / `!team rename [NAME]` / `!team delete`\n" +
       "`!teamsetup` — Create team channels (Admin)\n\n" +
       "<a:minecreft:1581298392271691919> **VOICE & MUSIC**\n" +
-      "`!music play <song / YouTube URL / Spotify URL>` — Play music\n`!music pause` / `!music resume` / `!music skip` / `!music stop`\n`!music nowplaying`\n`!music loop off|track|queue` / `!music volume 0-100`\n\n" +
+      "`!music play <song / YouTube URL / Spotify URL>` — Play music\n`!music pause` / `!music resume` / `!music skip` / `!music stop`\n`!music nowplaying`\n`!music loop off|track|queue` / `!music volume 0-100 (Premium 0-500)`\n\n" +
       "<:vm_announce:1581298965343899698> [Support Server](https://discord.gg/GXZwVcZQ3c)"
     )
     .setFooter({ text: "Zoya Bot • Slash and prefix commands" })
