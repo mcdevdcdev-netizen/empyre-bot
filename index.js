@@ -74,10 +74,11 @@ async function fetchMinecraftStatus(serverAddress) {
   const motd = Array.isArray(data.motd?.clean) ? data.motd.clean.join("\n") : String(data.motd?.clean || "No server description provided.");
   const e = new EmbedBuilder()
     .setColor(online ? 0x2ECC71 : 0xE74C3C)
-    .setTitle((online ? "🟢 Minecraft Server Online" : "🔴 Minecraft Server Offline"))
+    .setTitle((online ? "<a:online:1581298615928885379> Minecraft Server Online" : "<a:offline:1581298590016344134> Minecraft Server Offline"))
     .setDescription("**Server:** \`" + host + "\`\n" + (online ? "The server is online and responding." : "The server did not respond or is offline."))
     .addFields(
       { name: "Players Online", value: online ? String(Number(players.online || 0)) + "/" + String(Number(players.max || 0)) : "0/0", inline: true },
+      { name: "Player Progress", value: (() => { const max = Math.max(0, Number(players.max || 0)); const count = Math.max(0, Number(players.online || 0)); const filled = max > 0 ? Math.min(8, Math.round((count / max) * 8)) : 0; return "🟩".repeat(filled) + "⬛".repeat(8 - filled); })(), inline: false },
       { name: "Version", value: online ? String(data.version || "Unknown").slice(0, 100) : "Unavailable", inline: true },
       { name: "MOTD", value: motd.slice(0, 1024) || "No description", inline: false }
     )
@@ -88,6 +89,85 @@ async function fetchMinecraftStatus(serverAddress) {
     if (data.icon && /^data:image\/png;base64,/.test(data.icon)) e.setThumbnail(data.icon);
   }
   return e;
+}
+
+
+const MINECRAFT_PANEL_FILE = persistentFile("minecraft-status-panels.json");
+let minecraftPanelSettings = {};
+try { minecraftPanelSettings = JSON.parse(fs.readFileSync(MINECRAFT_PANEL_FILE, "utf8")); } catch (_) {}
+function saveMinecraftPanelSettings() {
+  fs.writeFileSync(MINECRAFT_PANEL_FILE, JSON.stringify(minecraftPanelSettings, null, 2));
+}
+const minecraftPanelLocks = new Set();
+const minecraftPanelCache = new Map();
+const minecraftPanelLastPayload = new Map();
+async function getCachedMinecraftPanelEmbed(serverAddress) {
+  const key = String(serverAddress).toLowerCase();
+  const cached = minecraftPanelCache.get(key);
+  if (cached && Date.now() - cached.at < 10000) return cached.embed;
+  const statusEmbed = await fetchMinecraftStatus(serverAddress);
+  minecraftPanelCache.set(key, { at: Date.now(), embed: statusEmbed });
+  return statusEmbed;
+}
+async function refreshMinecraftPanel(guildId, force = false) {
+  const cfg = minecraftPanelSettings[guildId];
+  if (!cfg || minecraftPanelLocks.has(guildId)) return;
+  minecraftPanelLocks.add(guildId);
+  try {
+    const guild = client.guilds.cache.get(guildId) || await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) return;
+    const channel = await guild.channels.fetch(cfg.channelId).catch(() => null);
+    if (!channel?.isTextBased?.() || !channel?.isSendable?.()) return;
+    const statusEmbed = await getCachedMinecraftPanelEmbed(cfg.serverAddress);
+    const signature = JSON.stringify(statusEmbed.toJSON());
+    if (cfg.messageId) {
+      const existing = await channel.messages.fetch(cfg.messageId).catch(() => null);
+      if (existing) {
+        if (force || minecraftPanelLastPayload.get(guildId) !== signature) {
+          await existing.edit({ embeds: [statusEmbed] });
+          minecraftPanelLastPayload.set(guildId, signature);
+        }
+        return;
+      }
+      cfg.messageId = null;
+      saveMinecraftPanelSettings();
+    }
+    const created = await channel.send({ embeds: [statusEmbed] });
+    cfg.messageId = created.id;
+    minecraftPanelLastPayload.set(guildId, signature);
+    saveMinecraftPanelSettings();
+    console.log("[MC PANEL] Created/restored panel in guild " + guildId);
+  } catch (error) {
+    console.error("[MC PANEL] Refresh failed in guild " + guildId + ":", error?.message || error);
+  } finally {
+    minecraftPanelLocks.delete(guildId);
+  }
+}
+function startMinecraftPanelLoop() {
+  for (const guildId of Object.keys(minecraftPanelSettings)) refreshMinecraftPanel(guildId, true);
+  if (globalThis.__zoyaMinecraftPanelTimer) clearInterval(globalThis.__zoyaMinecraftPanelTimer);
+  // Check every 2 seconds; public Minecraft API responses are cached for 10 seconds to avoid rate limits.
+  globalThis.__zoyaMinecraftPanelTimer = setInterval(() => {
+    for (const guildId of Object.keys(minecraftPanelSettings)) refreshMinecraftPanel(guildId);
+  }, 2000);
+}
+client.on("messageDelete", deletedMessage => {
+  const guildId = deletedMessage.guildId || deletedMessage.guild?.id;
+  const cfg = guildId && minecraftPanelSettings[guildId];
+  if (!cfg || cfg.messageId !== deletedMessage.id) return;
+  cfg.messageId = null;
+  try { saveMinecraftPanelSettings(); } catch (error) { console.error("[MC PANEL] Save failed:", error); }
+  setTimeout(() => refreshMinecraftPanel(guildId, true), 1000);
+});
+client.on("messageDeleteBulk", deletedMessages => {
+  for (const deletedMessage of deletedMessages.values()) {
+    const guildId = deletedMessage.guildId || deletedMessage.guild?.id;
+    const cfg = guildId && minecraftPanelSettings[guildId];
+    if (!cfg || cfg.messageId !== deletedMessage.id) continue;
+    cfg.messageId = null;
+    try { saveMinecraftPanelSettings(); } catch (error) { console.error("[MC PANEL] Save failed:", error); }
+    setTimeout(() => refreshMinecraftPanel(guildId, true), 1000);
+  }
 }
 
 const PREFIX = "!";
@@ -1148,6 +1228,7 @@ client.once("clientReady", async () => {
 
 client.once("ready", () => {
   startStatusRefreshLoop();
+  startMinecraftPanelLoop();
   restoreGiveaways(client);
   youtubeNotifications.start(client);
 });
@@ -2777,7 +2858,10 @@ const commands = [
       new SlashCommandBuilder().setName("guideline").setDescription("Show Zoya Bot usage guidelines"),
       new SlashCommandBuilder().setName("automod").setDescription("Configure Discord AutoMod").addStringOption(o => o.setName("action").setDescription("on, off, or status").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})),
       new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
-      new SlashCommandBuilder().setName("mcstatus").setDescription("Check a Minecraft Java server status").addStringOption(o => o.setName("server").setDescription("Server IP or domain, e.g. play.example.net").setRequired(true).setMaxLength(255)),
+      new SlashCommandBuilder().setName("mcstatus").setDescription("Minecraft server status and live panel")
+        .addSubcommand(sc => sc.setName("check").setDescription("Check a Minecraft Java server").addStringOption(o => o.setName("server").setDescription("Server IP or domain").setRequired(true).setMaxLength(255)))
+        .addSubcommand(sc => sc.setName("panel").setDescription("Create an auto-restoring live status panel").addChannelOption(o => o.setName("channel").setDescription("Text channel for the panel").setRequired(true)).addStringOption(o => o.setName("server").setDescription("Minecraft server IP or domain").setRequired(true).setMaxLength(255)))
+        .addSubcommand(sc => sc.setName("remove").setDescription("Remove this server live status panel")),
       new SlashCommandBuilder().setName("youtube").setDescription("Configure automatic YouTube video and live alerts")
         .addSubcommand(sc => sc.setName("add").setDescription("Track a YouTube channel").addStringOption(o => o.setName("channel_id").setDescription("YouTube channel ID (starts with UC)").setRequired(true)))
         .addSubcommand(sc => sc.setName("remove").setDescription("Stop tracking a YouTube channel").addStringOption(o => o.setName("channel_id").setDescription("YouTube channel ID").setRequired(true)))
@@ -2974,12 +3058,43 @@ client.on("interactionCreate", async interaction => {
   const guild = interaction.guild, member = interaction.member, command = interaction.commandName;
   if (command === "youtube") return youtubeNotifications.handle(interaction);
   if (command === "mcstatus") {
-    await interaction.deferReply();
-    try {
-      const statusEmbed = await fetchMinecraftStatus(interaction.options.getString("server", true));
-      return interaction.editReply({ embeds: [statusEmbed] });
-    } catch (error) {
-      return interaction.editReply({ content: "Minecraft status check failed: " + (error?.message || "Unknown error") });
+    const sub = interaction.options.getSubcommand();
+    if (sub === "check") {
+      await interaction.deferReply();
+      try {
+        const statusEmbed = await fetchMinecraftStatus(interaction.options.getString("server", true));
+        return interaction.editReply({ embeds: [statusEmbed] });
+      } catch (error) {
+        return interaction.editReply({ content: "Minecraft status check failed: " + (error?.message || error) });
+      }
+    }
+    if (!guild) return interaction.reply({ content: "Use this command inside a server.", ephemeral: true });
+    if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "Manage Server permission required.", ephemeral: true });
+    if (sub === "panel") {
+      const channel = interaction.options.getChannel("channel", true);
+      const serverAddress = interaction.options.getString("server", true);
+      if (!channel.isTextBased() || !channel.isSendable()) return interaction.reply({ content: "Choose a sendable text channel.", ephemeral: true });
+      await interaction.deferReply({ ephemeral: true });
+      try {
+        await fetchMinecraftStatus(serverAddress);
+        minecraftPanelSettings[guild.id] = { channelId: channel.id, serverAddress, messageId: minecraftPanelSettings[guild.id]?.messageId || null };
+        saveMinecraftPanelSettings();
+        await refreshMinecraftPanel(guild.id, true);
+        return interaction.editReply({ content: "<a:config:1581298831260254241> Minecraft live panel configured in " + channel + ". It auto-refreshes and restores if deleted." });
+      } catch (error) {
+        return interaction.editReply({ content: "Panel setup failed: " + (error?.message || error) });
+      }
+    }
+    if (sub === "remove") {
+      const cfg = minecraftPanelSettings[guild.id];
+      if (!cfg) return interaction.reply({ content: "No Minecraft status panel is configured in this server.", ephemeral: true });
+      delete minecraftPanelSettings[guild.id];
+      saveMinecraftPanelSettings();
+      if (cfg.messageId) {
+        const ch = await guild.channels.fetch(cfg.channelId).catch(() => null);
+        if (ch?.messages) await ch.messages.delete(cfg.messageId).catch(() => {});
+      }
+      return interaction.reply({ content: "<:green_check:1581300414131867779> Minecraft status panel removed.", ephemeral: true });
     }
   }
 
