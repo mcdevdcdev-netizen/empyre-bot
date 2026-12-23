@@ -45,6 +45,61 @@ try { premiumServers = new Set(JSON.parse(fs.readFileSync(PREMIUM_FILE, "utf8"))
 function savePremiumServers() { fs.writeFileSync(PREMIUM_FILE, JSON.stringify([...premiumServers], null, 2)); }
 function isPremiumGuild(guildId) { return premiumServers.has(String(guildId)); }
 
+const topggVoteCache = new Map();
+const premiumNoticeCooldowns = new Map();
+const PREMIUM_FEATURE_COMMANDS = new Map([
+  ["!ai", "AI Chat"], ["!make", "AI Image Generator"], ["!automod", "AutoMod"],
+  ["!antinuke", "Anti-Nuke"], ["!antinuke-notify", "Anti-Nuke"],
+  ["!antinuke-whitelist", "Anti-Nuke"], ["!white", "Anti-Nuke"], ["!e", "Anti-Nuke"],
+  ["!invite", "Invite Tracking"]
+]);
+const PREMIUM_SLASH_COMMANDS = new Map([
+  ["ai", "AI Chat"], ["make", "AI Image Generator"], ["automod", "AutoMod"],
+  ["antinuke", "Anti-Nuke"], ["antinuke-notify", "Anti-Nuke"],
+  ["antinuke-whitelist", "Anti-Nuke"], ["invite", "Invite Tracking"]
+]);
+
+async function hasTopGGVoted(userId) {
+  const token = process.env.TOPGG_TOKEN;
+  if (!token || !client.user?.id) return { voted: false, configured: false };
+  const cached = topggVoteCache.get(String(userId));
+  if (cached && Date.now() - cached.checkedAt < 60000) return { voted: cached.voted, configured: true };
+  try {
+    const response = await fetch("https://top.gg/api/bots/" + client.user.id + "/check?userId=" + encodeURIComponent(String(userId)), {
+      headers: { Authorization: token },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) {
+      console.warn("[TOP.GG] Vote check failed:", response.status);
+      return { voted: false, configured: true, error: true };
+    }
+    const data = await response.json();
+    const voted = Number(data.voted) === 1 || data.voted === true;
+    topggVoteCache.set(String(userId), { voted, checkedAt: Date.now() });
+    return { voted, configured: true };
+  } catch (error) {
+    console.warn("[TOP.GG] Vote verification error:", error?.message || error);
+    return { voted: false, configured: true, error: true };
+  }
+}
+
+async function canUsePremiumFeature(guildId, userId) {
+  if (String(userId) === BOT_OWNER_ID || isPremiumGuild(guildId)) return { allowed: true, premium: true };
+  const vote = await hasTopGGVoted(userId);
+  return { allowed: vote.voted, premium: false, configured: vote.configured, error: vote.error };
+}
+
+function premiumVoteEmbed(feature, configured, error) {
+  const botId = client.user?.id || process.env.CLIENT_ID || process.env.DISCORD_CLIENT_ID || "";
+  const voteUrl = "https://top.gg/bot/" + botId + "/vote";
+  let body = "**" + feature + "** is a Premium feature.\n\n";
+  if (!configured) body += "Top.gg vote verification is not configured. The bot owner must add TOPGG_TOKEN in Railway Variables.\n\n";
+  else if (error) body += "Top.gg could not verify your vote right now. Please try again in a moment.\n\n";
+  else body += "Vote for ZOYA Bot on Top.gg, then use this feature again. Votes are checked automatically.\n\n";
+  body += "**Vote:** " + voteUrl + "\n**Premium servers:** Contact the bot owner.";
+  return embed("ZOYA Premium • Vote required", body);
+}
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -1303,6 +1358,11 @@ client.on("messageCreate", async message => {
   let args = message.content.trim().split(/\s+/);
   let command = args[0].toLowerCase();
 
+  const premiumFeature = PREMIUM_FEATURE_COMMANDS.get(command);
+  if (premiumFeature) {
+    const access = await canUsePremiumFeature(message.guild.id, message.author.id);
+    if (!access.allowed) return message.reply({ embeds: [premiumVoteEmbed(premiumFeature, access.configured, access.error)] });
+  }
 
   // Delete prefix command messages 5 seconds after they are sent.
   // Delay cleanup so command handlers have time to start and respond.
