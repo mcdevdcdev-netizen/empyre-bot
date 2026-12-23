@@ -152,4 +152,26 @@ function trackTeamMessage(m,embed){
   live.message.edit({ embeds: [live.embed("📊 "+t.name+" points", body)] }).catch(() => livePointMessages.delete(m.guild.id+":"+key(t.name)));
  }
 }
-module.exports={handleTeamCommand,trackTeamMessage};
+async function handleTeamInteraction(interaction, embed) {
+ if (!interaction.guild) return interaction.reply({ content: "Use this command inside a server.", ephemeral: true });
+ const isSetup = interaction.commandName === "teamsetup";
+ const sub = isSetup ? "setup" : interaction.options.getSubcommand();
+ const name = interaction.options.getString("name") || "";
+ const teamName = interaction.options.getString("team") || "";
+ const user = interaction.options.getUser("user");
+ let content = isSetup ? "!teamsetup" : "!team " + sub;
+ if (["create", "accept", "info", "rename"].includes(sub) && name) content += " " + name;
+ if (["invite", "kick"].includes(sub) && user) content += " <@" + user.id + ">";
+ if (["addpoints", "removepoints"].includes(sub)) content += " " + teamName + " " + interaction.options.getInteger("points", true);
+ const fakeMessage = {
+  guild: interaction.guild,
+  author: interaction.user,
+  member: interaction.member,
+  channel: interaction.channel,
+  content,
+  mentions: { users: { first: () => user || null } },
+  reply: payload => interaction.replied || interaction.deferred ? interaction.followUp(payload) : interaction.reply(payload)
+ };
+ return handleTeamCommand(fakeMessage, embed);
+}
+module.exports={handleTeamCommand,handleTeamInteraction,trackTeamMessage};
