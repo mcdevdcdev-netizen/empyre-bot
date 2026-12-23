@@ -989,7 +989,7 @@ const ZOYA_EMOJI = {
 };
 
 function zoyaCommandEmoji(command) {
-  const name = String(command || "").toLowerCase().split(/\\s+/)[0].replace(/^!/, "").replace(/^\\//, "");
+  const name = String(command || "").toLowerCase().split(/\s+/)[0].replace(/^!/, "").replace(/^\//, "");
   if (/^(mcstatus|minecraftstatus)$/.test(name)) return ZOYA_EMOJI.minecraft;
   if (/^youtube$/.test(name)) return ZOYA_EMOJI.youtube;
   if (/^(music|afkvc)$/.test(name)) return ZOYA_EMOJI.music;
@@ -1040,7 +1040,7 @@ function decorateZoyaEmbeds(payload, command) {
       if (!title) return builder;
       const body = String(builder.data?.description || "");
       const emoji = zoyaReplyEmoji(title + " " + body, command);
-      const cleanTitle = title.replace(/^(?:(?:<a?:[a-zA-Z0-9_]+:\\d+>|[🏓✅❌⚠️🎵🎮📢💎])\\s*)+/u, "").trim();
+      const cleanTitle = title.replace(/^(?:(?:<a?:[a-zA-Z0-9_]+:\d+>|[🏓✅❌⚠️🎵🎮📢💎])\s*)+/u, "").trim();
       builder.setTitle(emoji + " " + cleanTitle);
       return builder;
     } catch (_) { return item; }
