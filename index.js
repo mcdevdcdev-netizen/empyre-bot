@@ -168,7 +168,7 @@ client.on("messageDeleteBulk", deletedMessages => {
     try { saveMinecraftPanelSettings(); } catch (error) { console.error("[MC PANEL] Save failed:", error); }
     setTimeout(() => refreshMinecraftPanel(guildId, true), 1000);
   }
-}
+});
 
 const PREFIX = "!";
 const BOT_OWNER_ID = "1578992006716199004";
