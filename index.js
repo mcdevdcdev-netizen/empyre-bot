@@ -109,15 +109,28 @@ async function getCachedMinecraftPanelEmbed(serverAddress) {
   minecraftPanelCache.set(key, { at: Date.now(), embed: statusEmbed });
   return statusEmbed;
 }
-async function refreshMinecraftPanel(guildId, force = false) {
+async function refreshMinecraftPanel(guildId, force = false, throwOnError = false) {
   const cfg = minecraftPanelSettings[guildId];
-  if (!cfg || minecraftPanelLocks.has(guildId)) return;
+  if (!cfg) {
+    if (throwOnError) throw new Error("Minecraft panel configuration was not saved.");
+    return false;
+  }
+  if (minecraftPanelLocks.has(guildId)) {
+    if (throwOnError) throw new Error("Minecraft panel is already being updated. Please try again in a few seconds.");
+    return false;
+  }
   minecraftPanelLocks.add(guildId);
   try {
     const guild = client.guilds.cache.get(guildId) || await client.guilds.fetch(guildId).catch(() => null);
-    if (!guild) return;
+    if (!guild) throw new Error("ZOYA cannot access this Discord server. Check that the bot is still a member.");
     const channel = await guild.channels.fetch(cfg.channelId).catch(() => null);
-    if (!channel?.isTextBased?.() || !channel?.isSendable?.()) return;
+    if (!channel) throw new Error("The selected channel was not found. Select a channel that still exists.");
+    if (!channel.isTextBased?.() || !channel.isSendable?.()) throw new Error("Select a normal text channel where messages can be sent.");
+    const me = guild.members.me || await guild.members.fetchMe();
+    const perms = channel.permissionsFor(me);
+    if (!perms?.has(PermissionsBitField.Flags.ViewChannel)) throw new Error("ZOYA needs View Channel permission in the selected channel.");
+    if (!perms.has(PermissionsBitField.Flags.SendMessages)) throw new Error("ZOYA needs Send Messages permission in the selected channel.");
+    if (!perms.has(PermissionsBitField.Flags.EmbedLinks)) throw new Error("ZOYA needs Embed Links permission in the selected channel.");
     const statusEmbed = await getCachedMinecraftPanelEmbed(cfg.serverAddress);
     const signature = JSON.stringify(statusEmbed.toJSON());
     if (cfg.messageId) {
@@ -127,7 +140,7 @@ async function refreshMinecraftPanel(guildId, force = false) {
           await existing.edit({ embeds: [statusEmbed] });
           minecraftPanelLastPayload.set(guildId, signature);
         }
-        return;
+        return true;
       }
       cfg.messageId = null;
       saveMinecraftPanelSettings();
@@ -137,8 +150,15 @@ async function refreshMinecraftPanel(guildId, force = false) {
     minecraftPanelLastPayload.set(guildId, signature);
     saveMinecraftPanelSettings();
     console.log("[MC PANEL] Created/restored panel in guild " + guildId);
+    return true;
   } catch (error) {
-    console.error("[MC PANEL] Refresh failed in guild " + guildId + ":", error?.message || error);
+    console.error("[MC PANEL] Refresh failed in guild " + guildId + ":", error?.stack || error?.message || error);
+    if (throwOnError) {
+      if (error?.code === 50013) throw new Error("Discord denied the action (Missing Permissions). Give ZOYA View Channel, Send Messages and Embed Links in that channel.");
+      if (error?.code === 50001) throw new Error("ZOYA is missing access to that channel. Check channel permissions and category overrides.");
+      throw new Error(error?.message || "Unknown Minecraft panel error.");
+    }
+    return false;
   } finally {
     minecraftPanelLocks.delete(guildId);
   }
@@ -3182,14 +3202,25 @@ client.on("interactionCreate", async interaction => {
       const serverAddress = interaction.options.getString("server", true);
       if (!channel.isTextBased() || !channel.isSendable()) return interaction.reply({ content: "Choose a sendable text channel.", ephemeral: true });
       await interaction.deferReply({ ephemeral: true });
+      const previousConfig = minecraftPanelSettings[guild.id] ? { ...minecraftPanelSettings[guild.id] } : null;
       try {
+        // Validate the server first, then create the panel and persist only after Discord accepts the message.
         await fetchMinecraftStatus(serverAddress);
-        minecraftPanelSettings[guild.id] = { channelId: channel.id, serverAddress, messageId: minecraftPanelSettings[guild.id]?.messageId || null };
+        minecraftPanelSettings[guild.id] = {
+          channelId: channel.id,
+          serverAddress: serverAddress.trim(),
+          messageId: previousConfig?.channelId === channel.id ? (previousConfig.messageId || null) : null
+        };
         saveMinecraftPanelSettings();
-        await refreshMinecraftPanel(guild.id, true);
+        const created = await refreshMinecraftPanel(guild.id, true, true);
+        if (!created) throw new Error("Discord did not confirm that the panel message was created.");
         return interaction.editReply({ content: "<a:config:1581298831260254241> Minecraft live panel configured in " + channel + ". It auto-refreshes and restores if deleted." });
       } catch (error) {
-        return interaction.editReply({ content: "Panel setup failed: " + (error?.message || error) });
+        if (previousConfig) minecraftPanelSettings[guild.id] = previousConfig;
+        else delete minecraftPanelSettings[guild.id];
+        try { saveMinecraftPanelSettings(); } catch (saveError) { console.error("[MC PANEL] Could not roll back failed setup:", saveError); }
+        console.error("[MC PANEL] Setup failed:", error?.stack || error?.message || error);
+        return interaction.editReply({ content: "Minecraft panel setup failed: " + (error?.message || "Unknown error") });
       }
     }
     if (sub === "remove") {
