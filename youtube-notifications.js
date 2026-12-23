@@ -1,0 +1,144 @@
+const fs = require("fs");
+const path = require("path");
+const { EmbedBuilder, PermissionsBitField } = require("discord.js");
+
+const DATA_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH || "/data";
+const FILE = path.join(DATA_DIR, "youtube-notifications.json");
+let settings = {};
+try { settings = JSON.parse(fs.readFileSync(FILE, "utf8")); } catch (_) {}
+function save() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(FILE, JSON.stringify(settings, null, 2));
+}
+function config(guildId) {
+  if (!settings[guildId]) settings[guildId] = { enabled: false, channelId: null, roleId: null, mentionEveryone: false, channels: {} };
+  const c = settings[guildId];
+  c.channels ||= {};
+  return c;
+}
+function clean(s) { return String(s || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">"); }
+async function fetchFeed(channelId) {
+  const res = await fetch("https://www.youtube.com/feeds/videos.xml?channel_id=" + encodeURIComponent(channelId), { signal: AbortSignal.timeout(12000), headers: { "User-Agent": "ZOYA-YouTube-Alerts/1.0" } });
+  if (!res.ok) throw new Error("YouTube feed returned HTTP " + res.status);
+  const xml = await res.text();
+  const entries = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)];
+  if (!entries.length) throw new Error("No videos found. Check that the channel ID is correct.");
+  const e = entries[0][1];
+  const get = tag => clean((e.match(new RegExp("<" + tag + "[^>]*>([\\s\\S]*?)<\\/" + tag + ">")) || [])[1] || "");
+  const id = get("yt:videoId");
+  return { id, title: get("title"), author: get("name"), published: get("published"), url: "https://www.youtube.com/watch?v=" + id };
+}
+async function findLive(channelId) {
+  const key = process.env.YOUTUBE_API_KEY;
+  if (!key) return null;
+  const url = new URL("https://www.googleapis.com/youtube/v3/search");
+  url.search = new URLSearchParams({ part: "snippet", channelId, eventType: "live", type: "video", maxResults: "1", key }).toString();
+  const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  if (!res.ok) throw new Error("YouTube live API returned HTTP " + res.status);
+  const data = await res.json();
+  const item = data.items?.[0];
+  if (!item) return null;
+  const id = item.id?.videoId;
+  return id ? { id, title: item.snippet?.title || "Live stream", author: item.snippet?.channelTitle || "YouTube creator", url: "https://www.youtube.com/watch?v=" + id } : null;
+}
+function alertEmbed(title, description, url, live) {
+  const e = new EmbedBuilder().setColor(live ? 0xED4245 : 0xFF0033).setTitle(title).setDescription(description)
+    .setURL(url).setTimestamp().setFooter({ text: "ZOYA Bot • YouTube Alerts" });
+  if (url) e.setImage("https://i.ytimg.com/vi/" + url.split("v=")[1] + "/hqdefault.jpg");
+  return e;
+}
+async function poll(client) {
+  for (const [guildId, raw] of Object.entries(settings)) {
+    const cfg = config(guildId);
+    if (!cfg.enabled || !cfg.channelId || !Object.keys(cfg.channels).length) continue;
+    const guild = client.guilds.cache.get(guildId);
+    if (!guild) continue;
+    const channel = await guild.channels.fetch(cfg.channelId).catch(() => null);
+    if (!channel?.isTextBased() || !channel.isSendable()) continue;
+    for (const [channelId, tracked] of Object.entries(cfg.channels)) {
+      try {
+        const latest = await fetchFeed(channelId);
+        if (tracked.lastVideoId && latest.id !== tracked.lastVideoId) {
+          await channel.send({
+            content: cfg.mentionEveryone ? "@everyone" : (cfg.roleId ? "<@&" + cfg.roleId + ">" : ""),
+            embeds: [alertEmbed("🎬 NEW YOUTUBE VIDEO", "**" + latest.author + "** just uploaded a new video!\n\n**" + latest.title + "**\n[Watch now](" + latest.url + ")", latest.url, false)],
+            allowedMentions: { parse: cfg.mentionEveryone ? ["everyone"] : [], roles: cfg.roleId ? [cfg.roleId] : [] }
+          });
+        }
+        tracked.lastVideoId = latest.id;
+        if (process.env.YOUTUBE_API_KEY) {
+          const live = await findLive(channelId);
+          if (live && live.id !== tracked.activeLiveId) {
+            await channel.send({
+              content: cfg.mentionEveryone ? "@everyone" : (cfg.roleId ? "<@&" + cfg.roleId + ">" : ""),
+              embeds: [alertEmbed("🔴 YOUTUBE LIVE NOW", "**" + live.author + "** is live right now!\n\n**" + live.title + "**\n[Watch live](" + live.url + ")", live.url, true)],
+              allowedMentions: { parse: cfg.mentionEveryone ? ["everyone"] : [], roles: cfg.roleId ? [cfg.roleId] : [] }
+            });
+          }
+          tracked.activeLiveId = live?.id || null;
+        }
+      } catch (error) { console.warn("[YOUTUBE ALERTS] " + channelId + ": " + (error?.message || error)); }
+    }
+    try { save(); } catch (error) { console.error("[YOUTUBE ALERTS] Save failed:", error); }
+  }
+}
+let pollStarted = false;
+function start(client) {
+  if (pollStarted) return;
+  pollStarted = true;
+  setTimeout(() => poll(client).catch(e => console.error("[YOUTUBE ALERTS]", e)), 15000);
+  setInterval(() => poll(client).catch(e => console.error("[YOUTUBE ALERTS]", e)), 180000);
+}
+async function handle(interaction) {
+  const guild = interaction.guild;
+  if (!guild) return interaction.reply({ content: "Use this command inside a server.", ephemeral: true });
+  const member = interaction.member;
+  if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "Manage Server permission required.", ephemeral: true });
+  const cfg = config(guild.id);
+  const sub = interaction.options.getSubcommand();
+  if (sub === "add") {
+    const id = interaction.options.getString("channel_id", true).trim();
+    if (!/^UC[a-zA-Z0-9_-]{22}$/.test(id)) return interaction.reply({ content: "Invalid YouTube channel ID. It should start with UC and contain 24 characters.", ephemeral: true });
+    try {
+      const latest = await fetchFeed(id);
+      cfg.channels[id] = { lastVideoId: latest.id, activeLiveId: null };
+      save();
+      return interaction.reply({ content: "Added **" + latest.author + "**. New uploads will be announced automatically. (Existing videos will not be spammed.)", ephemeral: true });
+    } catch (error) { return interaction.reply({ content: "Could not add channel: " + (error.message || "Check the channel ID."), ephemeral: true }); }
+  }
+  if (sub === "remove") {
+    const id = interaction.options.getString("channel_id", true).trim();
+    if (!cfg.channels[id]) return interaction.reply({ content: "That YouTube channel is not being tracked.", ephemeral: true });
+    delete cfg.channels[id]; save();
+    return interaction.reply({ content: "YouTube channel removed.", ephemeral: true });
+  }
+  if (sub === "list") {
+    const ids = Object.keys(cfg.channels);
+    return interaction.reply({ content: ids.length ? "**Tracked YouTube channels**\n" + ids.map(id => "• " + id).join("\n") : "No YouTube channels added yet.", ephemeral: true });
+  }
+  if (sub === "channel") {
+    const ch = interaction.options.getChannel("channel", true);
+    if (!ch.isTextBased() || !ch.isSendable()) return interaction.reply({ content: "Choose a sendable text channel.", ephemeral: true });
+    cfg.channelId = ch.id; save();
+    return interaction.reply({ content: "YouTube alert destination saved: " + ch, ephemeral: true });
+  }
+  if (sub === "role") {
+    cfg.roleId = interaction.options.getRole("role")?.id || null;
+    cfg.mentionEveryone = interaction.options.getBoolean("everyone") || false;
+    save();
+    return interaction.reply({ content: "Mention settings saved. " + (cfg.mentionEveryone ? "@everyone" : cfg.roleId ? "Custom role mention enabled." : "No role mention."), ephemeral: true });
+  }
+  if (sub === "on" || sub === "off") {
+    if (sub === "on" && !cfg.channelId) return interaction.reply({ content: "Set an alert channel first with /youtube channel.", ephemeral: true });
+    cfg.enabled = sub === "on"; save();
+    return interaction.reply({ content: "YouTube notifications are now **" + (cfg.enabled ? "ON" : "OFF") + "**.", ephemeral: true });
+  }
+  if (sub === "test") {
+    if (!cfg.channelId) return interaction.reply({ content: "Set an alert channel first with /youtube channel.", ephemeral: true });
+    const ch = await guild.channels.fetch(cfg.channelId).catch(() => null);
+    if (!ch?.isTextBased() || !ch.isSendable()) return interaction.reply({ content: "Saved alert channel is unavailable.", ephemeral: true });
+    await ch.send({ content: cfg.mentionEveryone ? "@everyone" : (cfg.roleId ? "<@&" + cfg.roleId + ">" : ""), embeds: [alertEmbed("🎬 YOUTUBE ALERT TEST", "Your YouTube notification system is configured correctly.", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", false)], allowedMentions: { parse: cfg.mentionEveryone ? ["everyone"] : [], roles: cfg.roleId ? [cfg.roleId] : [] } });
+    return interaction.reply({ content: "Test notification sent to " + ch + ".", ephemeral: true });
+  }
+}
+module.exports = { start, handle };
