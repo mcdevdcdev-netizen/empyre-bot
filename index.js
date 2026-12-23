@@ -990,12 +990,13 @@ function zoyaEmbed(builder) {
 }
 
 function embed(title, description) {
-  return zoyaEmbed(new EmbedBuilder())
+  const builder = new EmbedBuilder()
     .setColor(0x2B2D31)
     .setTitle(title)
     .setDescription(description)
     .setFooter({ text: "ZOYA Bot" })
     .setTimestamp();
+  return zoyaEmbed(builder);
 }
 
 const ZOYA_EMOJI = {
