@@ -57,7 +57,7 @@ const { createDashboardServer } = require("./dashboard-server");
 const youtubeNotifications = require("./youtube-notifications");
 // Public Minecraft Java status lookup (no API key required).
 async function fetchMinecraftStatus(serverAddress) {
-  const host = String(serverAddress || "").trim().replace(/^https?:\\/\\//i, "").split(/[/?#]/)[0];
+  const host = String(serverAddress || "").trim().replace(/^https?:\/\//i, "").split(/[/?#]/)[0];
   if (!host || host.length > 255 || !/^[a-zA-Z0-9.:-]+$/.test(host)) {
     throw new Error("Enter a valid Minecraft Java server address, e.g. play.example.net");
   }
@@ -70,12 +70,12 @@ async function fetchMinecraftStatus(serverAddress) {
   const online = data.online === true;
   const players = data.players || {};
   const sample = Array.isArray(players.sample) ? players.sample : [];
-  const names = sample.map(player => String(player.name || "").replace(/[`*_~|]/g, "")).filter(Boolean).slice(0, 25);
-  const motd = Array.isArray(data.motd?.clean) ? data.motd.clean.join("\\n") : String(data.motd?.clean || "No server description provided.");
+  const names = sample.map(player => String(player.name || "").replace(/[\`*_~|]/g, "")).filter(Boolean).slice(0, 25);
+  const motd = Array.isArray(data.motd?.clean) ? data.motd.clean.join("\n") : String(data.motd?.clean || "No server description provided.");
   const e = new EmbedBuilder()
     .setColor(online ? 0x2ECC71 : 0xE74C3C)
     .setTitle((online ? "🟢 Minecraft Server Online" : "🔴 Minecraft Server Offline"))
-    .setDescription("**Server:** `" + host + "`\\n" + (online ? "The server is online and responding." : "The server did not respond or is offline."))
+    .setDescription("**Server:** \`" + host + "\`\n" + (online ? "The server is online and responding." : "The server did not respond or is offline."))
     .addFields(
       { name: "Players Online", value: online ? String(Number(players.online || 0)) + "/" + String(Number(players.max || 0)) : "0/0", inline: true },
       { name: "Version", value: online ? String(data.version || "Unknown").slice(0, 100) : "Unavailable", inline: true },
@@ -85,11 +85,10 @@ async function fetchMinecraftStatus(serverAddress) {
     .setTimestamp();
   if (online) {
     e.addFields({ name: "Online Player Names", value: names.length ? names.join(", ").slice(0, 1024) : (Number(players.online || 0) > 0 ? "This server does not expose its player list." : "Nobody is online."), inline: false });
-    if (data.icon && /^data:image\\/png;base64,/.test(data.icon)) e.setThumbnail(data.icon);
+    if (data.icon && /^data:image\/png;base64,/.test(data.icon)) e.setThumbnail(data.icon);
   }
   return e;
 }
-
 
 const PREFIX = "!";
 const BOT_OWNER_ID = "1578992006716199004";
