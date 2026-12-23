@@ -386,11 +386,21 @@ async function enqueueMusicResult(player, result, requester) {
 }
 
 client.on("raw", data => client.lavalink.sendRawData(data));
+const nowPlayingNotices = new Map();
 client.lavalink.on("trackStart", (player, startedTrack, payload) => {
   musicFallbackGuilds.delete(player.guildId);
-  console.log("[MUSIC] TRACK_START", JSON.stringify({ guildId: player.guildId, title: startedTrack?.info?.title, payload }));
+  const title = startedTrack?.info?.title || "Unknown track";
+  const trackKey = String(startedTrack?.info?.identifier || startedTrack?.info?.uri || title);
+  const noticeKey = String(player.guildId) + ":" + trackKey;
+  const now = Date.now();
+  const lastNotice = nowPlayingNotices.get(noticeKey) || 0;
+  console.log("[MUSIC] TRACK_START", JSON.stringify({ guildId: player.guildId, title }));
+  // Ignore duplicate Lavalink start events for the same track within 12 seconds.
+  if (now - lastNotice < 12000) return;
+  nowPlayingNotices.set(noticeKey, now);
+  for (const [key, timestamp] of nowPlayingNotices) if (now - timestamp > 60000) nowPlayingNotices.delete(key);
   const channel = client.channels.cache.get(player.textChannelId);
-  if (channel) channel.send({ embeds: [embed("<a:minecreft:1581298392271691919> Now Playing", "**" + startedTrack.info.title + "**\nRequested by " + (startedTrack.requester?.tag || startedTrack.requester?.username || "Unknown"))] }).catch(() => {});
+  if (channel) channel.send({ embeds: [embed("<a:minecreft:1581298392271691919> Now Playing", "**" + title + "**\nRequested by " + (startedTrack?.requester?.tag || startedTrack?.requester?.username || "Unknown"))] }).catch(() => {});
 });
 const musicFallbackGuilds = new Set();
 client.lavalink.on("trackError", async (player, failedTrack, payload) => {
@@ -2831,7 +2841,7 @@ client.on("messageCreate", async message => {
       try {
         player = player || client.lavalink.createPlayer({
           guildId: gid, voiceChannelId: voice.id, textChannelId: message.channel.id,
-          selfDeaf: true, selfMute: false, volume: musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME
+          selfDeaf: false, selfMute: false, volume: musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME
         });
         if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
         await player.connect();
@@ -3948,7 +3958,7 @@ client.on("interactionCreate", async interaction => {
     await interaction.deferReply();
     try {
       let player = client.lavalink.getPlayer(gid);
-      player = player || client.lavalink.createPlayer({ guildId: gid, voiceChannelId: voice.id, textChannelId: interaction.channelId, selfDeaf: true, selfMute: false, volume: musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME });
+      player = player || client.lavalink.createPlayer({ guildId: gid, voiceChannelId: voice.id, textChannelId: interaction.channelId, selfDeaf: false, selfMute: false, volume: musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME });
       if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
       await player.connect();
       const result = await resolveMusicRequest(player, query, interaction.user);
