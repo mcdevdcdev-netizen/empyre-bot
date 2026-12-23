@@ -27,7 +27,7 @@ const {
 
 const play = require("play-dl");
 const { LavalinkManager } = require("lavalink-client");
-const { toYtDlpTrack, startYtDlpProxy } = require("./music-ytdlp");
+// Lavalink streams tracks directly through its configured source plugins.
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -154,6 +154,70 @@ client.lavalink = new LavalinkManager({
   queueOptions: { maxPreviousTracks: 25 }
 });
 
+async function resolveMusicRequest(player, query, requester) {
+  const input = String(query || "").trim();
+  const isUrl = /^https?:\/\//i.test(input);
+  const candidates = isUrl
+    ? [input]
+    : ["ytsearch:", "ytmsearch:", "scsearch:", "spsearch:"].map(prefix => prefix + input);
+  let lastError = null;
+  for (const candidate of candidates) {
+    try {
+      const result = await player.search({ query: candidate }, requester);
+      if (result?.tracks?.length) {
+        console.log("[MUSIC] Resolved", { source: candidate.split(":")[0] || "direct-url", count: result.tracks.length, loadType: result.loadType });
+        return result;
+      }
+    } catch (error) {
+      lastError = error;
+      console.warn("[MUSIC] Source failed:", candidate.split(":")[0] || "direct-url", error?.message || error);
+    }
+  }
+  // Spotify's public oEmbed endpoint can supply metadata when a node returns no
+  // playable Spotify result. Resolve that metadata through the configured sources.
+  if (isUrl && /open\.spotify\.com\/(track|album|playlist)/i.test(input)) {
+    try {
+      const cleanUrl = new URL(input);
+      cleanUrl.search = "";
+      const response = await fetch("https://open.spotify.com/oembed?url=" + encodeURIComponent(cleanUrl.toString()), {
+        headers: { "User-Agent": "ZOYA-MusicBot/1.0" },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (response.ok) {
+        const metadata = await response.json();
+        const title = String(metadata.title || "").trim();
+        const artist = String(metadata.author_name || "").trim();
+        if (title) {
+          for (const prefix of ["ytsearch:", "ytmsearch:", "scsearch:"]) {
+            try {
+              const result = await player.search({ query: prefix + (artist + " " + title).trim() }, requester);
+              if (result?.tracks?.length) return result;
+            } catch (error) {
+              lastError = error;
+              console.warn("[MUSIC] Spotify metadata fallback failed:", error?.message || error);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      lastError = error;
+      console.warn("[MUSIC] Spotify metadata lookup failed:", error?.message || error);
+    }
+  }
+  if (lastError) console.warn("[MUSIC] All search sources exhausted:", lastError?.message || lastError);
+  return null;
+}
+async function enqueueMusicResult(player, result, requester) {
+  const tracks = (Array.isArray(result?.tracks) ? result.tracks : []).filter(track => track?.info).slice(0, 100);
+  if (!tracks.length) return { added: 0, started: false };
+  const wasIdle = !player.playing && !player.paused && !player.queue.current;
+  const first = tracks.shift();
+  if (wasIdle) await player.play({ clientTrack: first });
+  else await player.queue.add(first);
+  for (const track of tracks) await player.queue.add(track);
+  return { added: tracks.length + 1, started: wasIdle, title: first.info.title || "Unknown track" };
+}
+
 client.on("raw", data => client.lavalink.sendRawData(data));
 client.lavalink.on("trackStart", (player, startedTrack, payload) => {
   musicFallbackGuilds.delete(player.guildId);
@@ -189,7 +253,7 @@ client.lavalink.on("trackError", async (player, failedTrack, payload) => {
         if (fallbackTrack) break;
       }
       if (fallbackTrack) {
-        const playableFallback = toYtDlpTrack(fallbackTrack, client.lavalink, requester);
+        const playableFallback = fallbackTrack;
         if (player.playing || player.paused || player.queue.current) {
           await player.queue.add(playableFallback);
           await player.skip();
@@ -219,7 +283,7 @@ client.lavalink.nodeManager.on("connect", node => console.log("[LAVALINK] Connec
 client.lavalink.nodeManager.on("error", (node, error, payload) => console.error("[LAVALINK] NODE_ERROR", node.id, error?.message || error, payload));
 client.lavalink.on("debug", (eventKey, eventData) => console.log("[LAVALINK DEBUG]", eventKey, JSON.stringify(eventData)));
 
-startYtDlpProxy(client.lavalink);
+// No external yt-dlp binary/proxy required; use Lavalink native source plugins.
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY
@@ -2396,87 +2460,24 @@ client.on("messageCreate", async message => {
 
     if (sub === "play") {
       const query = args.slice(2).join(" ").trim();
-      if (!query) return message.reply({ embeds: [embed("Music", "Use `!music play <song, YouTube URL, or Spotify URL>`.")] });
+      if (!query) return message.reply({ embeds: [embed("Music", "Use `!music play <song or music URL>`.")] });
       if (!voice) return message.reply({ embeds: [embed("Join voice first", "Join a voice channel before playing music.")] });
       if (!voice.joinable || !voice.speakable) return message.reply({ embeds: [embed("Voice permissions missing", "I need **Connect** and **Speak** permissions.")] });
       if (!client.lavalink.useable) return message.reply({ embeds: [embed("Music node connecting", "Lavalink is not connected yet. Try again in a few seconds.")] });
       try {
         player = player || client.lavalink.createPlayer({
           guildId: gid, voiceChannelId: voice.id, textChannelId: message.channel.id,
-          selfDeaf: false, selfMute: false, volume: musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME
+          selfDeaf: true, selfMute: false, volume: musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME
         });
         if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
         await player.connect();
-        const isDirectUrl = query.startsWith("http://") || query.startsWith("https://");
-        const searchText = query.toLowerCase().startsWith("spotify ") ? query.slice(8).trim() : query.trim();
-        let result;
-        if (isDirectUrl) {
-          // First let LavaSrc resolve Spotify URLs. If it cannot, read public Spotify
-          // oEmbed metadata and search playable providers by the real track title.
-          try { result = await player.search({ query }, message.author); }
-          catch (urlError) {
-            console.warn("[MUSIC] Direct URL load failed:", urlError?.message || urlError);
-            result = null;
-          }
-          // Spotify URLs can resolve to metadata-only tracks. Always try
-          // playable providers using the Spotify oEmbed title before queueing.
-          if (/open\.spotify\.com\/(track|album|playlist)/i.test(query)) {
-            const directSpotifyResult = result;
-            let playableSpotifyResult = null;
-            try {
-              const cleanUrl = new URL(query);
-              cleanUrl.search = "";
-              const oembedUrl = "https://open.spotify.com/oembed?url=" + encodeURIComponent(cleanUrl.toString());
-              const response = await fetch(oembedUrl, { headers: { "User-Agent": "ZOYA-MusicBot/1.0" }, signal: AbortSignal.timeout(8000) });
-              if (response.ok) {
-                const metadata = await response.json();
-                const spotifyTitle = String(metadata.title || "").trim();
-                const spotifyArtist = String(metadata.author_name || "").trim();
-                if (spotifyTitle) {
-                  const spotifySearch = (spotifyArtist + " " + spotifyTitle).trim();
-                  console.log("[MUSIC] Spotify playable-provider lookup:", spotifySearch);
-                  for (const source of ["ytsearch:"]) {
-                    try {
-                      const candidate = await player.search({ query: source + spotifySearch }, message.author);
-                      if (candidate?.tracks?.length) {
-                        playableSpotifyResult = candidate;
-                        console.log("[MUSIC] Spotify matched playable source:", source);
-                        break;
-                      }
-                    } catch (sourceError) {
-                      console.warn("[MUSIC] Spotify " + source + " failed:", sourceError?.message || sourceError);
-                    }
-                  }
-                }
-              } else {
-                console.warn("[MUSIC] Spotify oEmbed returned HTTP", response.status);
-              }
-            } catch (metadataError) {
-              console.warn("[MUSIC] Spotify metadata lookup failed:", metadataError?.message || metadataError);
-            }
-            result = playableSpotifyResult || directSpotifyResult;
-          }
-        } else {
-          // Use YouTube search only; SoundCloud and Deezer are not enabled on this Lavalink node.
-          result = null;
-          for (const source of ["ytsearch:"]) {
-            try {
-              const candidate = await player.search({ query: source + searchText }, message.author);
-              if (candidate?.tracks?.length) { result = candidate; break; }
-            } catch (sourceError) {
-              console.warn("[MUSIC] " + source + " search failed:", sourceError?.message || sourceError);
-            }
-          }
-        }
-        if (!result?.tracks?.length) return message.reply({ embeds: [embed("No playable tracks", "All enabled music sources failed. Try a different song or check the Lavalink source plugins.")] });
-        const selectedTrack = toYtDlpTrack(result.tracks[0], client.lavalink, message.author);
-        const wasIdle = !player.playing && !player.paused && !player.queue.current;
-        if (wasIdle) await player.play({ clientTrack: selectedTrack });
-        else await player.queue.add(selectedTrack);
-        const queuedCount = Array.isArray(player.queue.tracks) ? player.queue.tracks.length : 0;
-        // The actual Now Playing notice is sent only by Lavalink's trackStart event.
-        // A successful search/queue operation does not prove that audio has started.
-        return message.reply({ embeds: [embed(wasIdle ? "Track requested" : "<:green_check:1581300414131867779> Added to Queue", "**" + selectedTrack.info.title + "**" + (wasIdle ? "\\nWaiting for the audio source to start..." : "\\nPosition: **" + (queuedCount + 1) + "**"))] });
+        const result = await resolveMusicRequest(player, query, message.author);
+        if (!result?.tracks?.length) return message.reply({ embeds: [embed("No playable music found", "No enabled source returned playable tracks. Try another title or link.")] });
+        const queued = await enqueueMusicResult(player, result, message.author);
+        const playlist = result.tracks.length > 1 || result.loadType === "playlist";
+        return message.reply({ embeds: [embed(queued.started ? "Starting music" : "Added to queue",
+          "**" + queued.title + "**" + (playlist ? "\\nTracks added: **" + queued.added + "** (maximum 100 per request)." : "") +
+          (queued.started ? "\\nConnecting to the audio source..." : ""))] });
       } catch (error) {
         console.error("[LAVALINK MUSIC]", error);
         return message.reply({ embeds: [embed("Music error", error.message || "Could not load this track. Check Lavalink and voice permissions.")] });
@@ -3469,8 +3470,23 @@ client.on("interactionCreate", async interaction => {
   if (command === "music") {
     const sub=interaction.options.getSubcommand(),gid=guild.id,voice=member.voice?.channel;let player=client.lavalink.getPlayer(gid);
     if(sub==="play"){
-      const query=interaction.options.getString("query",true).trim();if(!voice)return interaction.reply({content:"Join a voice channel first.",ephemeral:true});if(!voice.joinable||!voice.speakable)return interaction.reply({content:"I need Connect and Speak permissions.",ephemeral:true});if(!client.lavalink.useable)return interaction.reply({content:"Lavalink is not connected yet.",ephemeral:true});
-      await interaction.deferReply();try{player=player||client.lavalink.createPlayer({guildId:gid,voiceChannelId:voice.id,textChannelId:interaction.channelId,selfDeaf:false,selfMute:false,volume:musicVolumes.get(gid)??DEFAULT_MUSIC_VOLUME});if(player.voiceChannelId!==voice.id)await player.changeVoiceState({voiceChannelId:voice.id});await player.connect();let result=null;if(/^https?:\/\//i.test(query)){try{result=await player.search({query},interaction.user);}catch(e){console.warn("[SLASH MUSIC]",e?.message||e);}}else{for(const source of ["ytsearch:"]){try{const found=await player.search({query:source+query},interaction.user);if(found?.tracks?.length){result=found;break;}}catch(e){console.warn("[SLASH MUSIC]",e?.message||e);}}}if(!result?.tracks?.length)return interaction.editReply("No playable tracks found. Check Lavalink sources.");const track=toYtDlpTrack(result.tracks[0],client.lavalink,interaction.user),idle=!player.playing&&!player.paused&&!player.queue.current;if(idle)await player.play({clientTrack:track});else await player.queue.add(track);return interaction.editReply("Added **"+track.info.title+"** to the queue.");}catch(e){console.error("[SLASH MUSIC]",e);return interaction.editReply("Music error: "+(e.message||"Could not play."));}
+      const query=interaction.options.getString("query",true).trim();
+      if(!voice)return interaction.reply({content:"Join a voice channel first.",ephemeral:true});
+      if(!voice.joinable||!voice.speakable)return interaction.reply({content:"I need Connect and Speak permissions.",ephemeral:true});
+      if(!client.lavalink.useable)return interaction.reply({content:"Lavalink is not connected yet.",ephemeral:true});
+      await interaction.deferReply();
+      try {
+        player=player||client.lavalink.createPlayer({guildId:gid,voiceChannelId:voice.id,textChannelId:interaction.channelId,selfDeaf:true,selfMute:false,volume:musicVolumes.get(gid)??DEFAULT_MUSIC_VOLUME});
+        if(player.voiceChannelId!==voice.id)await player.changeVoiceState({voiceChannelId:voice.id});
+        await player.connect();
+        const result=await resolveMusicRequest(player,query,interaction.user);
+        if(!result?.tracks?.length)return interaction.editReply("No playable music found. No enabled source returned tracks.");
+        const queued=await enqueueMusicResult(player,result,interaction.user);
+        return interaction.editReply("**"+queued.title+"** added. "+(result.tracks.length>1||result.loadType==="playlist"?"Tracks added: "+queued.added+" (maximum 100 per request). ":"")+(queued.started?"Connecting to audio source.":""));
+      } catch(error) {
+        console.error("[SLASH MUSIC]",error);
+        return interaction.editReply("Music error: "+(error.message||"Could not play."));
+      }
     }
     if(!player)return interaction.reply({content:"Nothing is playing. Use /music play.",ephemeral:true});
     if(sub==="pause"){if(!player.playing)return interaction.reply({content:"Nothing is playing.",ephemeral:true});await player.pause();return interaction.reply("Playback paused.");}
