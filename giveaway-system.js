@@ -1,5 +1,18 @@
 const fs = require("fs");
 const path = require("path");
+const DATA_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH || "/data";
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (_) {}
+function persistentFile(name) {
+  const target = path.join(DATA_DIR, name);
+  const legacy = path.join(__dirname, name);
+  try {
+    if (!fs.existsSync(target) && fs.existsSync(legacy)) fs.copyFileSync(legacy, target);
+  } catch (error) {
+    console.error("[DATA] Could not migrate " + name + ":", error?.message || error);
+  }
+  return target;
+}
+
 const {
   EmbedBuilder,
   ActionRowBuilder,
@@ -8,7 +21,7 @@ const {
   PermissionsBitField
 } = require("discord.js");
 
-const FILE = path.join(__dirname, "giveaways.json");
+const FILE = persistentFile("giveaways.json");
 let giveaways = {};
 try { giveaways = JSON.parse(fs.readFileSync(FILE, "utf8")); } catch (_) {}
 const timers = new Map();
