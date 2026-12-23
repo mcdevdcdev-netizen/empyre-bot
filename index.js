@@ -1695,10 +1695,10 @@ client.on("messageCreate", async message => {
   if (!message.channel.__zoyaEmbedSendWrapped) {
     const originalChannelSend = message.channel.send.bind(message.channel);
     message.channel.send = payload => {
-      if (typeof payload === "string") return originalChannelSend({ embeds: [embed(zoyaReplyEmoji(payload, interaction.commandName) + " Zoya Bot", payload)] });
+      if (typeof payload === "string") return originalChannelSend({ embeds: [embed(zoyaReplyEmoji(payload, command) + " Zoya Bot", payload)] });
       if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
         const { content, ...rest } = payload;
-        return originalChannelSend({ ...rest, embeds: [embed(zoyaReplyEmoji(content, interaction.commandName) + " Zoya Bot", content)] });
+        return originalChannelSend({ ...rest, embeds: [embed(zoyaReplyEmoji(content, command) + " Zoya Bot", content)] });
       }
       return originalChannelSend(decorateZoyaEmbeds(payload, command));
     };
@@ -3170,10 +3170,10 @@ client.on("interactionCreate", async interaction => {
     const originalReply = interaction.reply.bind(interaction);
     const originalEditReply = interaction.editReply.bind(interaction);
     const asZoyaEmbed = payload => {
-      if (typeof payload === "string") return { embeds: [embed(zoyaReplyEmoji(payload) + " Zoya Bot", payload)] };
+      if (typeof payload === "string") return { embeds: [embed(zoyaReplyEmoji(payload, interaction.commandName) + " Zoya Bot", payload)] };
       if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
         const { content, ...rest } = payload;
-        return { ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] };
+        return { ...rest, embeds: [embed(zoyaReplyEmoji(content, interaction.commandName) + " Zoya Bot", content)] };
       }
       return decorateZoyaEmbeds(payload, interaction.commandName);
     };
