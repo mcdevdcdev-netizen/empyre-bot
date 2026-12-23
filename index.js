@@ -1894,27 +1894,28 @@ client.on("messageCreate", async message => {
 
   // Owner-only Anti-Nuke attack notification settings.
   const notificationParts = message.content.trim().split(/\s+/);
-  if (notificationParts.slice(0, 3).join(" ").toLowerCase() === "!antinuke attack notification") {
-    if (message.author.id !== message.guild.ownerId) {
-      return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Only the actual server owner can configure Anti-Nuke notifications.")] });
-    }
+  const isNotifyAlias = command === "!antinuke-notify";
+  const isLegacyNotify = notificationParts.slice(0, 3).join(" ").toLowerCase() === "!antinuke attack notification";
+  if (isNotifyAlias || isLegacyNotify) {
+    if (message.author.id !== message.guild.ownerId) return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Only the actual server owner can configure Anti-Nuke notifications.")] });
     const file = persistentFile("anti-nuke-notifications.json");
     let data = {};
     try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch (_) {}
-    const sub = (notificationParts[3] || "").toLowerCase();
+    const current = data[message.guild.id] || {};
+    const sub = (isNotifyAlias ? notificationParts[1] : notificationParts[3] || "").toLowerCase();
+    if (sub === "status") return message.reply({ embeds: [embed("Anti-Nuke notification status", "Notifications: **" + (current.enabled ? "ON" : "OFF") + "**\nChannel: " + (current.channelId ? "<#" + current.channelId + ">" : "Not set"))] });
     if (sub === "on" || sub === "off") {
-      const current = data[message.guild.id] || {};
-      if (!current.channelId) return message.reply({ embeds: [embed("Notification channel missing", "First set a channel with !antinuke attack notification #channel.")] });
+      if (!current.channelId) return message.reply({ embeds: [embed("Notification channel missing", "First set a channel with !antinuke-notify set-channel #channel.")] });
       data[message.guild.id] = { ...current, enabled: sub === "on" };
       fs.writeFileSync(file, JSON.stringify(data, null, 2));
       return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Anti-Nuke notifications", "Attack notifications are now **" + sub.toUpperCase() + "** in <#" + current.channelId + ">.")] });
     }
-    const channel = message.mentions.channels.first() || message.guild.channels.cache.find(ch => ch.name.toLowerCase() === (notificationParts[3] || "").replace(/^#/, "").toLowerCase());
-    if (!channel || !channel.isTextBased() || !channel.isSendable()) return message.reply({ embeds: [embed("Invalid channel", "Use !antinuke attack notification #channel, !antinuke attack notification on, or !antinuke attack notification off.")] });
-    const current = data[message.guild.id] || {};
+    const channelArg = isNotifyAlias ? notificationParts[2] : notificationParts[3];
+    const channel = message.mentions.channels.first() || message.guild.channels.cache.find(ch => ch.name.toLowerCase() === (channelArg || "").replace(/^#/, "").toLowerCase());
+    if (!channel || !channel.isTextBased() || !channel.isSendable()) return message.reply({ embeds: [embed("Invalid channel", "Use !antinuke-notify set-channel #channel, !antinuke-notify on, !antinuke-notify off, or !antinuke-notify status.")] });
     data[message.guild.id] = { ...current, channelId: channel.id, enabled: current.enabled === true };
     fs.writeFileSync(file, JSON.stringify(data, null, 2));
-    return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Notification channel saved", "Anti-Nuke attack alerts will be sent to " + channel + ".\nUse !antinuke attack notification on to enable alerts.")] });
+    return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Notification channel saved", "Anti-Nuke attack alerts will be sent to " + channel + ".\nUse !antinuke-notify on to enable alerts.")] });
   }
 
   // Owner-only Anti-Nuke control. This stores the requested mode per server.
@@ -1988,6 +1989,25 @@ client.on("messageCreate", async message => {
     return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Anti-Nuke whitelist updated", target.tag + " has been added to the trusted list. Only the server owner can add trusted users.")] });
   }
 
+
+  if (command === "!antinuke-whitelist") {
+    if (!isServerOwner) return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Permission denied", "Only the actual Discord server owner can manage the Anti-Nuke whitelist.")] });
+    const action = (args[1] || "list").toLowerCase();
+    const data = globalThis.__empyreWhitelist;
+    const ids = new Set(data[message.guild.id] || []);
+    if (action === "list") {
+      const list = [...ids].map(id => "<@" + id + ">").join("\n") || "No trusted users configured.";
+      return message.reply({ embeds: [embed("Anti-Nuke trusted users", list)] });
+    }
+    if (!["add", "remove"].includes(action)) return message.reply("Usage: !antinuke-whitelist add|remove @member or !antinuke-whitelist list");
+    const target = message.mentions.users.first();
+    if (!target) return message.reply("Mention a member. Usage: !antinuke-whitelist " + action + " @member");
+    if (action === "add") ids.add(target.id); else ids.delete(target.id);
+    data[message.guild.id] = [...ids];
+    try { fs.writeFileSync(ANTI_NUKE_FILE, JSON.stringify(data, null, 2)); }
+    catch (error) { return message.reply("Could not save the Anti-Nuke whitelist: " + String(error.message || error).slice(0, 250)); }
+    return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Anti-Nuke whitelist updated", target.tag + (action === "add" ? " was added to" : " was removed from") + " the trusted list.")] });
+  }
 
   if (command === "!afkvc") {
     const sub = (args[1] || "status").toLowerCase();
