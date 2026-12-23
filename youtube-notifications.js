@@ -29,17 +29,32 @@ async function fetchFeed(channelId) {
   return { id, title: get("title"), author: get("name"), published: get("published"), url: "https://www.youtube.com/watch?v=" + id };
 }
 async function findLive(channelId) {
-  const key = process.env.YOUTUBE_API_KEY;
-  if (!key) return null;
-  const url = new URL("https://www.googleapis.com/youtube/v3/search");
-  url.search = new URLSearchParams({ part: "snippet", channelId, eventType: "live", type: "video", maxResults: "1", key }).toString();
-  const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
-  if (!res.ok) throw new Error("YouTube live API returned HTTP " + res.status);
-  const data = await res.json();
-  const item = data.items?.[0];
-  if (!item) return null;
-  const id = item.id?.videoId;
-  return id ? { id, title: item.snippet?.title || "Live stream", author: item.snippet?.channelTitle || "YouTube creator", url: "https://www.youtube.com/watch?v=" + id } : null;
+  // Public YouTube /live page: no API key or private credentials required.
+  // YouTube normally redirects this URL to the active livestream watch page.
+  const res = await fetch("https://www.youtube.com/channel/" + encodeURIComponent(channelId) + "/live", {
+    redirect: "follow",
+    signal: AbortSignal.timeout(15000),
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; ZOYA-YouTube-Alerts/1.0)", "Accept-Language": "en-US,en;q=0.9" }
+  });
+  if (!res.ok) return null;
+  const finalUrl = res.url || "";
+  let id = (finalUrl.match(/[?&]v=([a-zA-Z0-9_-]{11})/) || [])[1];
+  let html = "";
+  if (!id) {
+    html = await res.text();
+    const player = html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
+    const liveFlag = /"isLive":true|"isLiveContent":true|"isLiveNow":true/.test(html);
+    if (player && liveFlag) id = player[1];
+  }
+  if (!id) return null;
+  const title = (html.match(/"title":"((?:\\\\.|[^"\\\\])*)"/) || [])[1];
+  const author = (html.match(/"channelName":"((?:\\\\.|[^"\\\\])*)"/) || [])[1];
+  return {
+    id,
+    title: title ? clean(title.replace(/\\\\u0026/g, "&").replace(/\\\\\\\\/g, "\\\\")) : "Live stream",
+    author: author ? clean(author) : "YouTube creator",
+    url: "https://www.youtube.com/watch?v=" + id
+  };
 }
 function alertEmbed(title, description, url, live) {
   const e = new EmbedBuilder().setColor(live ? 0xED4245 : 0xFF0033).setTitle(title).setDescription(description)
