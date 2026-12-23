@@ -1765,6 +1765,21 @@ client.on("messageCreate", async message => {
 
   let args = message.content.trim().split(/\s+/);
   let command = args[0].toLowerCase();
+
+  // Public partnership announcement for ZOYA BOT.
+  if (command === "!partnership") {
+    const partnershipEmbed = new EmbedBuilder()
+      .setColor(0x7C4DFF)
+      .setTitle("PARTNERSHIP")
+      .setDescription("Join our partner community using the invite below.\n\n[Join Discord](https://discord.gg/Y7nS7kM9QJ)")
+      .setFooter({ text: "ZOYA Bot" })
+      .setTimestamp();
+    return message.channel.send({
+      content: "@everyone",
+      embeds: [partnershipEmbed],
+      allowedMentions: { parse: ["everyone"] }
+    });
+  }
   if (command === "!mcstatus" || command === "!minecraftstatus") {
     const sub = (args[1] || "").toLowerCase();
     if (sub === "panel") {
