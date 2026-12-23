@@ -2138,7 +2138,11 @@ client.on("messageCreate", async message => {
         commands: [
           ["!purge 1-500 / /purge amount", "Delete 1 to 500 recent messages. Manage Messages required."],
           ["!warn / !kick / !ban / !timeout / !untimeout", "Moderate server members; matching slash commands are available."],
-          ["!lock / !unlock / !slowmode", "Manage channel access and slowmode; slash variants are available."]
+          ["!lock / !unlock / !slowmode", "Manage channel access and slowmode; slash variants are available."],
+          ["!antinuke on|off|status / /antinuke", "Enable or inspect Anti-Nuke. Server owner only."],
+          ["!antinuke-notify set-channel|on|off|status / /antinuke-notify", "Configure Anti-Nuke alerts. Server owner only."],
+          ["!antinuke-whitelist add|remove|list / /antinuke-whitelist", "Manage trusted users. Server owner only."],
+          ["!automod on|off|status / /automod", "Configure Discord AutoMod. Manage Server required."]
         ]
       },
       {
@@ -3306,7 +3310,7 @@ client.on("interactionCreate", async interaction => {
         "`/warn`, `/kick`, `/ban`, `/timeout`, `/untimeout` and matching `!` commands — Member moderation\n" +
         "`/lock`, `/unlock`, `/slowmode` and `!lock`, `!unlock`, `!slowmode` — Channel controls\n" +
         "`/antinuke`, `!antinuke` — Server-owner Anti-Nuke control\n" +
-        "`/antinuke-notify`, `/antinuke-whitelist` — Configure alerts and trusted users\n\n" +
+        "`/antinuke-notify`, `!antinuke-notify` — Configure attack alerts\n`/antinuke-whitelist`, `!antinuke-whitelist` — Manage trusted users\n\n" +
         "**MUSIC & VOICE**\n" +
         "`/music`, `!music` — Play, pause, resume, skip, stop, queue, shuffle, loop and volume\n" +
         "`/afkvc`, `!afkvc` — Configure persistent AFK voice connection\n\n" +
