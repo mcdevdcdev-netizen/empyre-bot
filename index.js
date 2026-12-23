@@ -54,6 +54,7 @@ const { GoogleGenAI } = require("@google/genai");
 const { handleTeamCommand, trackTeamMessage } = require("./team-system");
 const { handleGiveawayCommand, handleGiveawayButton, restoreGiveaways } = require("./giveaway-system");
 const { createDashboardServer } = require("./dashboard-server");
+const youtubeNotifications = require("./youtube-notifications");
 
 const PREFIX = "!";
 const BOT_OWNER_ID = "1578992006716199004";
@@ -1117,6 +1118,7 @@ client.once("clientReady", async () => {
 client.once("ready", () => {
   startStatusRefreshLoop();
   restoreGiveaways(client);
+  youtubeNotifications.start(client);
 });
 
 client.on("guildMemberAdd", async member => {
@@ -2733,6 +2735,15 @@ const commands = [
       new SlashCommandBuilder().setName("guideline").setDescription("Show Zoya Bot usage guidelines"),
       new SlashCommandBuilder().setName("automod").setDescription("Configure Discord AutoMod").addStringOption(o => o.setName("action").setDescription("on, off, or status").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})),
       new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
+      new SlashCommandBuilder().setName("youtube").setDescription("Configure automatic YouTube video and live alerts")
+        .addSubcommand(sc => sc.setName("add").setDescription("Track a YouTube channel").addStringOption(o => o.setName("channel_id").setDescription("YouTube channel ID (starts with UC)").setRequired(true)))
+        .addSubcommand(sc => sc.setName("remove").setDescription("Stop tracking a YouTube channel").addStringOption(o => o.setName("channel_id").setDescription("YouTube channel ID").setRequired(true)))
+        .addSubcommand(sc => sc.setName("list").setDescription("List tracked YouTube channels"))
+        .addSubcommand(sc => sc.setName("channel").setDescription("Set the alert destination").addChannelOption(o => o.setName("channel").setDescription("Discord text channel").setRequired(true)))
+        .addSubcommand(sc => sc.setName("role").setDescription("Set who gets mentioned").addRoleOption(o => o.setName("role").setDescription("Notification role").setRequired(false)).addBooleanOption(o => o.setName("everyone").setDescription("Mention @everyone").setRequired(false)))
+        .addSubcommand(sc => sc.setName("on").setDescription("Enable YouTube alerts"))
+        .addSubcommand(sc => sc.setName("off").setDescription("Disable YouTube alerts"))
+        .addSubcommand(sc => sc.setName("test").setDescription("Send a test alert")),
       new SlashCommandBuilder().setName("premium").setDescription("View ZOYA Premium and support server")
         .addSubcommand(sc => sc.setName("bot").setDescription("Show the ZOYA support server link"))
         .addSubcommandGroup(g => g.setName("access").setDescription("Bot-owner Premium access controls")
@@ -2918,6 +2929,7 @@ client.on("interactionCreate", async interaction => {
 
   if (!interaction.isChatInputCommand()) return;
   const guild = interaction.guild, member = interaction.member, command = interaction.commandName;
+  if (command === "youtube") return youtubeNotifications.handle(interaction);
   if (command === "announce") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "Manage Server permission required.", ephemeral: true });
     const channel = interaction.options.getChannel("channel", true);
