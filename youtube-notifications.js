@@ -161,4 +161,66 @@ async function handle(interaction) {
     return interaction.reply({ content: "Test notification sent to " + ch + ".", ephemeral: true });
   }
 }
-module.exports = { start, handle };
+async function handlePrefix(message) {
+  if (!message.guild || !message.content.trim().toLowerCase().startsWith("!youtube")) return false;
+  if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
+    await message.reply("Manage Server permission required for YouTube notification settings.");
+    return true;
+  }
+  const args = message.content.trim().split(/\s+/);
+  const sub = (args[1] || "help").toLowerCase();
+  const cfg = config(message.guild.id);
+  if (sub === "help") {
+    await message.reply("**YouTube notifications**\n!youtube add <UC channel ID>\n!youtube remove <UC channel ID>\n!youtube list\n!youtube channel #channel\n!youtube role @role\n!youtube everyone on|off\n!youtube on|off\n!youtube test");
+    return true;
+  }
+  if (sub === "add") {
+    const id = args[2] || "";
+    if (!/^UC[a-zA-Z0-9_-]{22}$/.test(id)) { await message.reply("Invalid YouTube channel ID. It must start with UC and contain 24 characters."); return true; }
+    try { const latest = await fetchFeed(id); cfg.channels[id] = { lastVideoId: latest.id, activeLiveId: null }; save(); await message.reply("Added **" + latest.author + "**. New uploads will be announced automatically."); }
+    catch (error) { await message.reply("Could not add channel: " + (error.message || "Check the channel ID.")); }
+    return true;
+  }
+  if (sub === "remove") {
+    const id = args[2] || "";
+    if (!cfg.channels[id]) { await message.reply("That YouTube channel is not being tracked."); return true; }
+    delete cfg.channels[id]; save(); await message.reply("YouTube channel removed."); return true;
+  }
+  if (sub === "list") {
+    const ids = Object.keys(cfg.channels);
+    await message.reply(ids.length ? "**Tracked YouTube channels**\n" + ids.map(id => "• " + id).join("\n") : "No YouTube channels added yet.");
+    return true;
+  }
+  if (sub === "channel") {
+    const ch = message.mentions.channels.first();
+    if (!ch || !ch.isTextBased() || !ch.isSendable()) { await message.reply("Usage: !youtube channel #channel"); return true; }
+    cfg.channelId = ch.id; save(); await message.reply("YouTube alert destination saved: " + ch + "."); return true;
+  }
+  if (sub === "role") {
+    const role = message.mentions.roles.first();
+    cfg.roleId = role?.id || null; save();
+    await message.reply(role ? "YouTube notification role saved: " + role + "." : "Mention role cleared.");
+    return true;
+  }
+  if (sub === "everyone") {
+    const value = (args[2] || "").toLowerCase();
+    if (!["on", "off"].includes(value)) { await message.reply("Usage: !youtube everyone on|off"); return true; }
+    if (value === "on" && !message.member.permissions.has(PermissionsBitField.Flags.MentionEveryone)) { await message.reply("Mention Everyone permission required."); return true; }
+    cfg.mentionEveryone = value === "on"; save(); await message.reply("@everyone mentions are " + value.toUpperCase() + "."); return true;
+  }
+  if (sub === "on" || sub === "off") {
+    if (sub === "on" && !cfg.channelId) { await message.reply("Set an alert channel first with !youtube channel #channel."); return true; }
+    if (sub === "on" && !Object.keys(cfg.channels).length) { await message.reply("Add a YouTube channel first with !youtube add CHANNEL_ID."); return true; }
+    cfg.enabled = sub === "on"; save(); await message.reply("YouTube notifications are now **" + sub.toUpperCase() + "**."); return true;
+  }
+  if (sub === "test") {
+    if (!cfg.channelId) { await message.reply("Set an alert channel first with !youtube channel #channel."); return true; }
+    const ch = await message.guild.channels.fetch(cfg.channelId).catch(() => null);
+    if (!ch?.isTextBased() || !ch.isSendable()) { await message.reply("Saved alert channel is unavailable."); return true; }
+    await ch.send({ content: cfg.mentionEveryone ? "@everyone" : (cfg.roleId ? "<@&" + cfg.roleId + ">" : ""), embeds: [alertEmbed("YOUTUBE ALERT TEST", "Your YouTube notification system is configured correctly.", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", false)], allowedMentions: { parse: cfg.mentionEveryone ? ["everyone"] : [], roles: cfg.roleId ? [cfg.roleId] : [] } });
+    await message.reply("Test notification sent to " + ch + "."); return true;
+  }
+  await message.reply("Unknown YouTube command. Use !youtube help.");
+  return true;
+}
+module.exports = { start, handle, handlePrefix };
