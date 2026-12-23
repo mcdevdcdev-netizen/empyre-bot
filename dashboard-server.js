@@ -118,6 +118,22 @@ function createDashboardServer({ client, welcomeSettings, saveWelcomeSettings })
       } catch (e) { return send(res, 502, { error: e.message }); }
     }
 
+    const channelMatch = url.pathname.match(/^\/api\/guilds\/(\d+)\/channels$/);
+    if (channelMatch && req.method === "GET") {
+      const guildId = channelMatch[1];
+      try {
+        const userGuilds = await discord("/users/@me/guilds", { headers: { Authorization: "Bearer " + session.accessToken } });
+        const userGuild = userGuilds.find(g => g.id === guildId);
+        if (!userGuild) return send(res, 403, { error: "You do not have access to this server." });
+        const perms = BigInt(userGuild.permissions || "0");
+        if ((perms & 0x8n) !== 0x8n && (perms & 0x20n) !== 0x20n) return send(res, 403, { error: "Manage Server permission is required." });
+        const guild = client.guilds.cache.get(guildId);
+        if (!guild) return send(res, 409, { error: "Invite ZOYA to this server first." });
+        const channels = await guild.channels.fetch();
+        return send(res, 200, { channels: [...channels.values()].filter(ch => ch && ch.isTextBased() && ch.isSendable()).map(ch => ({ id: ch.id, name: ch.name, type: ch.type })).sort((a,b) => a.name.localeCompare(b.name)) });
+      } catch (e) { return send(res, 502, { error: e.message }); }
+    }
+
     const match = url.pathname.match(/^\/api\/guilds\/(\d+)\/welcome$/);
     if (match && (req.method === "GET" || req.method === "PUT")) {
       const guildId = match[1];
