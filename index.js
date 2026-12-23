@@ -1009,9 +1009,11 @@ function zoyaCommandEmoji(command) {
 }
 
 function zoyaReplyEmoji(text, command) {
+  const value = String(text || "").toLowerCase();
+  if (/error|failed|cannot|could not|invalid|denied|unavailable|not configured|missing member|permission required|permission denied|not allowed/.test(value)) return ZOYA_EMOJI.error;
+  if (/already active|already enabled|nothing is playing|not playing|no .* configured|not found|not set/.test(value)) return ZOYA_EMOJI.warning;
   const commandEmoji = zoyaCommandEmoji(command);
   if (commandEmoji) return commandEmoji;
-  const value = String(text || "").toLowerCase();
   if (/minecraft|mcstatus|server ip|player|java server/.test(value)) return ZOYA_EMOJI.minecraft;
   if (/youtube|video alert|live alert/.test(value)) return ZOYA_EMOJI.youtube;
   if (/music|track|queue|playing|voice channel/.test(value)) return ZOYA_EMOJI.music;
