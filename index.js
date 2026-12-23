@@ -2040,7 +2040,12 @@ client.on("messageCreate", async message => {
         emoji: "<:amethyst:1581300245575372811>",
         commands: [
           ["!help", "Open this interactive command guide."],
-          ["!ping", "Check bot connection and WebSocket latency."]
+          ["!ping / /ping", "Check bot connection and WebSocket latency."],
+          ["!mcstatus SERVER_IP / /mcstatus check", "Check a Minecraft Java server."],
+          ["!mcstatus panel #channel SERVER_IP / /mcstatus panel", "Create an auto-restoring Minecraft status panel."],
+          ["!mcstatus remove / /mcstatus remove", "Remove the Minecraft status panel."],
+          ["!premium / /premium bot", "View ZOYA Premium and support details."],
+          ["!automod on|off|status / /automod", "Configure Discord AutoMod. Manage Server required."]
           ,["!announce [#channel] | title | message | colour", "Send a custom announcement. Manage Server required."]
         ]
       },
@@ -2088,7 +2093,12 @@ client.on("messageCreate", async message => {
           ["!invite tracking channel #channel", "Choose the invite join-log channel. Manage Server required."],
           ["!invite tracking on / off", "Enable or disable join tracking. Manage Server required."],
           ["!invite tracking title / message <text>", "Customize the join-log embed. Manage Server required."],
-          ["!invite tracking test / status", "Test or inspect invite tracking. Manage Server required."]
+          ["!invite tracking test / status", "Test or inspect invite tracking. Manage Server required."],
+          ["!youtube add/remove/list", "Track or remove YouTube channels."],
+          ["!youtube channel #channel", "Set the YouTube alert destination."],
+          ["!youtube role @role / everyone on|off", "Configure alert mentions."],
+          ["!youtube on/off/test", "Enable alerts or send a test. Manage Server required."],
+          ["/youtube ...", "All YouTube alert controls are also available as slash commands."]
         ]
       },
       {
@@ -2096,9 +2106,9 @@ client.on("messageCreate", async message => {
         description: "Custom giveaways with entry buttons and automatic winner selection",
         emoji: "<:green_check:1581300414131867779>",
         commands: [
-          ["!giveaway start <duration> <winners> <prize> | <title> | <description> | #channel", "Start a fully customizable giveaway. Manage Server required."],
-          ["!giveaway end <id> / reroll <id> / cancel <id>", "Manage an active giveaway. Admin only."],
-          ["!giveaway list / help", "View active giveaways and command help."]
+          ["!giveaway start <duration> <winners> <prize> | <title> | <description> | #channel / /giveaway start", "Start a fully customizable giveaway. Manage Server required."],
+          ["!giveaway end/reroll/cancel <id> / /giveaway end/reroll/cancel", "Manage an active giveaway. Admin only."],
+          ["!giveaway list / help / /giveaway list / help", "View active giveaways and command help."]
         ]
       },
       {
@@ -2106,7 +2116,9 @@ client.on("messageCreate", async message => {
         description: "Manage messages and keep chat clean",
         emoji: "<:green_check:1581300414131867779>",
         commands: [
-          ["!purge 1-500", "Delete 1 to 500 recent messages. Manage Messages required."]
+          ["!purge 1-500 / /purge amount", "Delete 1 to 500 recent messages. Manage Messages required."],
+          ["!warn / !kick / !ban / !timeout / !untimeout", "Moderate server members; matching slash commands are available."],
+          ["!lock / !unlock / !slowmode", "Manage channel access and slowmode; slash variants are available."]
         ]
       },
       {
@@ -2127,8 +2139,8 @@ client.on("messageCreate", async message => {
         description: "Free Fire MAX-style teams, points and weekly rankings",
         emoji: "<:1stplace:1581299164925665381>",
         commands: [
-          ["!team create [NAME]", "Create a team. Maximum 4 players."],
-          ["!team invite @user", "Team leader invites a player."],
+          ["!team create [NAME] / /team create", "Create a team. Maximum 4 players."],
+          ["!team invite @user / /team invite", "Team leader invites a player."],
           ["!team accept [NAME]", "Accept a pending team invitation and award +5 points."],
           ["!team info [NAME] / members", "View team members and scores."],
           ["!team points / daily / weekly", "View team points."],
@@ -2136,7 +2148,9 @@ client.on("messageCreate", async message => {
           ["!team leave / kick @user / delete", "Manage team membership."],
           ["!team rename [NAME]", "Rename your team."],
           ["!team addpoints / removepoints [NAME] [POINTS]", "Admin-only score controls."],
-          ["!teamsetup", "Admin creates the TEAM CENTER category and channels."]
+          ["!teamsetup / /teamsetup", "Admin creates the TEAM CENTER category and channels."],
+          ["/team ... / !team ...", "Every team action is available as both slash and prefix commands."],
+          ["!leaderboard / /leaderboard", "Show the weekly Top 20 teams."]
         ]
       }
     ];
