@@ -117,20 +117,17 @@ async function hasTopGGVoted(userId) {
 }
 
 async function canUsePremiumFeature(guildId, userId) {
-  if (String(userId) === BOT_OWNER_ID || isPremiumGuild(guildId)) return { allowed: true, premium: true };
-  const vote = await hasTopGGVoted(userId);
-  return { allowed: vote.voted, premium: false, configured: vote.configured, error: vote.error };
+  // Premium is granted per Discord server ID. No user (including the bot owner)
+  // may bypass this server-level allowlist.
+  const allowed = isPremiumGuild(guildId);
+  return { allowed, premium: allowed, configured: true };
 }
 
-function premiumVoteEmbed(feature, configured, error) {
-  const botId = client.user?.id || process.env.CLIENT_ID || process.env.DISCORD_CLIENT_ID || "";
-  const voteUrl = "https://top.gg/bot/" + botId + "/vote";
-  let body = "**" + feature + "** is a Premium feature.\n\n";
-  if (!configured) body += "Top.gg vote verification is not configured. The bot owner must add TOPGG_TOKEN in Railway Variables.\n\n";
-  else if (error) body += "Top.gg could not verify your vote right now. Please try again in a moment.\n\n";
-  else body += "Vote for ZOYA Bot on Top.gg, then use this feature again. Votes are checked automatically.\n\n";
-  body += "**Vote:** " + voteUrl + "\n**Premium servers:** Contact the bot owner.";
-  return embed("ZOYA Premium • Vote required", body);
+function premiumVoteEmbed(feature) {
+  const body = "**" + feature + "** is locked for this server.\n\n" +
+    "This Discord server does not have Premium access. The bot owner must grant access using `/premium access give SERVER_ID` or `!premium access give SERVER_ID`.\n\n" +
+    "Access is checked by server ID only. The bot owner and server administrators are also blocked until this exact server is granted access.";
+  return embed("ZOYA Premium • Server access required", body);
 }
 
 const client = new Client({
