@@ -535,7 +535,7 @@ async function runTicketAgent(message, category, requestVersion) {
   history.push({ role: "member", text: message.content.slice(0, 2500) });
   history.push({ role: "agent", text: finalAnswer.slice(0, 4500) });
   ticketAgentConversations.set(channelId, history.slice(-12));
-  const chunks = finalAnswer.match(/[\\s\\S]{1,1850}/g) || [finalAnswer];
+  const chunks = finalAnswer.match(/[\s\S]{1,1850}/g) || [finalAnswer];
   for (const chunk of chunks) {
     if (ticketAgentPaused.has(channelId) || ticketAgentVersions.get(channelId) !== requestVersion) return;
     await message.channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya AI Ticket Agent", chunk)] });
