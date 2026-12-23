@@ -87,7 +87,7 @@ function createDashboardServer({ client, welcomeSettings, saveWelcomeSettings })
         const sid = crypto.randomBytes(32).toString("hex");
         const csrf = crypto.randomBytes(24).toString("hex");
         sessions.set(sid, { accessToken: token.access_token, refreshToken: token.refresh_token, expiresAt: Date.now() + token.expires_in * 1000, user: { id: me.id, username: me.username, avatar: me.avatar }, csrf });
-        res.writeHead(302, { Location: FRONTEND_ORIGIN + "/dashboard.html", "Set-Cookie": COOKIE + "=" + sid + "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800", "Cache-Control": "no-store" }); return res.end();
+        res.writeHead(302, { Location: FRONTEND_ORIGIN + "/dashboard.html", "Set-Cookie": COOKIE + "=" + sid + "; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=604800", "Cache-Control": "no-store" }); return res.end();
       } catch (e) {
         console.error("[DASHBOARD OAUTH]", e.message);
         res.writeHead(302, { Location: FRONTEND_ORIGIN + "/dashboard.html?login=failed" }); return res.end();
@@ -95,7 +95,7 @@ function createDashboardServer({ client, welcomeSettings, saveWelcomeSettings })
     }
     if (req.method === "POST" && url.pathname === "/auth/logout") {
       const sid = parseCookies(req)[COOKIE]; if (sid) sessions.delete(sid);
-      return send(res, 200, { ok: true }, { "Set-Cookie": COOKIE + "=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0" });
+      return send(res, 200, { ok: true }, { "Set-Cookie": COOKIE + "=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0" });
     }
 
     const sid = parseCookies(req)[COOKIE];
