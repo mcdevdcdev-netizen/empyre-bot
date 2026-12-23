@@ -86,7 +86,7 @@ async function fetchMinecraftStatus(serverAddress) {
     .setTimestamp();
   if (online) {
     e.addFields({ name: "Online Player Names", value: names.length ? names.join(", ").slice(0, 1024) : (Number(players.online || 0) > 0 ? "This server does not expose its player list." : "Nobody is online."), inline: false });
-    if (data.icon && /^data:image\/png;base64,/.test(data.icon)) e.setThumbnail(data.icon);
+    // Discord embed thumbnails require an HTTP(S) URL; mcsrvstat.us returns a data URI, so do not pass it to setThumbnail.
   }
   return e;
 }
