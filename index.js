@@ -151,24 +151,7 @@ function startMinecraftPanelLoop() {
     for (const guildId of Object.keys(minecraftPanelSettings)) refreshMinecraftPanel(guildId);
   }, 2000);
 }
-client.on("messageDelete", deletedMessage => {
-  const guildId = deletedMessage.guildId || deletedMessage.guild?.id;
-  const cfg = guildId && minecraftPanelSettings[guildId];
-  if (!cfg || cfg.messageId !== deletedMessage.id) return;
-  cfg.messageId = null;
-  try { saveMinecraftPanelSettings(); } catch (error) { console.error("[MC PANEL] Save failed:", error); }
-  setTimeout(() => refreshMinecraftPanel(guildId, true), 1000);
-});
-client.on("messageDeleteBulk", deletedMessages => {
-  for (const deletedMessage of deletedMessages.values()) {
-    const guildId = deletedMessage.guildId || deletedMessage.guild?.id;
-    const cfg = guildId && minecraftPanelSettings[guildId];
-    if (!cfg || cfg.messageId !== deletedMessage.id) continue;
-    cfg.messageId = null;
-    try { saveMinecraftPanelSettings(); } catch (error) { console.error("[MC PANEL] Save failed:", error); }
-    setTimeout(() => refreshMinecraftPanel(guildId, true), 1000);
-  }
-});
+// Minecraft panel delete listeners are attached after the Discord client is initialized.
 
 const PREFIX = "!";
 const BOT_OWNER_ID = "1578992006716199004";
@@ -255,6 +238,25 @@ const client = new Client({
     GatewayIntentBits.GuildInvites,
     GatewayIntentBits.GuildEmojisAndStickers
   ]
+});
+
+client.on("messageDelete", deletedMessage => {
+  const guildId = deletedMessage.guildId || deletedMessage.guild?.id;
+  const cfg = guildId && minecraftPanelSettings[guildId];
+  if (!cfg || cfg.messageId !== deletedMessage.id) return;
+  cfg.messageId = null;
+  try { saveMinecraftPanelSettings(); } catch (error) { console.error("[MC PANEL] Save failed:", error); }
+  setTimeout(() => refreshMinecraftPanel(guildId, true), 1000);
+});
+client.on("messageDeleteBulk", deletedMessages => {
+  for (const deletedMessage of deletedMessages.values()) {
+    const guildId = deletedMessage.guildId || deletedMessage.guild?.id;
+    const cfg = guildId && minecraftPanelSettings[guildId];
+    if (!cfg || cfg.messageId !== deletedMessage.id) continue;
+    cfg.messageId = null;
+    try { saveMinecraftPanelSettings(); } catch (error) { console.error("[MC PANEL] Save failed:", error); }
+    setTimeout(() => refreshMinecraftPanel(guildId, true), 1000);
+  }
 });
 
 const rawLavalinkHost = process.env.LAVALINK_HOST || "zoya-lavalink-production.up.railway.app";
