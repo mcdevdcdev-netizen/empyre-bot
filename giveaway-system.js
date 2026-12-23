@@ -228,4 +228,28 @@ async function handleGiveawayButton(interaction, client) {
 function restoreGiveaways(client) {
   for (const g of Object.values(giveaways)) schedule(client, g);
 }
-module.exports = { handleGiveawayCommand, handleGiveawayButton, restoreGiveaways };
+async function handleGiveawayInteraction(interaction, client) {
+  if (!interaction.guild) return interaction.reply({ content: "Use this command inside a server.", ephemeral: true });
+  const sub = interaction.options.getSubcommand();
+  let content = "!giveaway " + sub;
+  if (sub === "start") {
+    const duration = interaction.options.getString("duration", true);
+    const winners = interaction.options.getInteger("winners", true);
+    const prize = interaction.options.getString("prize", true);
+    const title = interaction.options.getString("title", true);
+    const description = interaction.options.getString("description", true);
+    const channel = interaction.options.getChannel("channel");
+    content = "!giveaway start " + duration + " " + winners + " " + prize + " | " + title + " | " + description + (channel ? " | <#" + channel.id + ">" : "");
+  } else if (["end", "reroll", "cancel"].includes(sub)) {
+    content += " " + interaction.options.getString("id", true);
+  }
+  const fakeMessage = {
+    guild: interaction.guild,
+    member: interaction.member,
+    channel: interaction.channel,
+    content,
+    reply: payload => interaction.replied || interaction.deferred ? interaction.followUp(payload) : interaction.reply(payload)
+  };
+  return handleGiveawayCommand(fakeMessage, client);
+}
+module.exports = { handleGiveawayCommand, handleGiveawayInteraction, handleGiveawayButton, restoreGiveaways };
