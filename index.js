@@ -2117,7 +2117,8 @@ client.on("messageCreate", async message => {
     if (!prompt) return message.reply({ embeds: [embed("<:amethyst:1581300245575372811> Zoya AI Image Studio", "Use `!make Naruto` or `!make images a cinematic Minecraft village at sunset`.")] });
     if (prompt.length > 1500) return message.reply({ embeds: [embed("Prompt too long", "Keep your image description under 1,500 characters.")] });
     const lastImage = imageCooldowns.get(message.author.id) || 0;
-    const waitMs = 45000 - (Date.now() - lastImage);
+    const imageCooldownMs = isPremiumGuild(message.guild.id) ? 10000 : 45000;
+    const waitMs = imageCooldownMs - (Date.now() - lastImage);
     if (waitMs > 0) return message.reply({ embeds: [embed("Please wait", "You can generate another image in **" + Math.ceil(waitMs / 1000) + " seconds**.")] });
     imageCooldowns.set(message.author.id, Date.now());
     const status = await message.reply({ embeds: [embed("<a:config:1581298831260254241> Creating your image...", "Requested by " + message.author + "\\n**Prompt:** " + prompt.slice(0, 900) + "\\n\\nUsing the Zoya Image Studio. This may take a little while.")] });
@@ -2986,7 +2987,8 @@ client.on("interactionCreate", async interaction => {
   if (command === "make") {
     const prompt = interaction.options.getString("prompt", true).trim();
     const lastImage = imageCooldowns.get(interaction.user.id) || 0;
-    const waitMs = 45000 - (Date.now() - lastImage);
+    const imageCooldownMs = isPremiumGuild(guild.id) ? 10000 : 45000;
+    const waitMs = imageCooldownMs - (Date.now() - lastImage);
     if (waitMs > 0) return interaction.reply({ embeds: [embed("Please wait", "You can generate another image in **" + Math.ceil(waitMs / 1000) + " seconds**.")], ephemeral: true });
     imageCooldowns.set(interaction.user.id, Date.now());
     await interaction.deferReply();
