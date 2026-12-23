@@ -55,6 +55,41 @@ const { handleTeamCommand, trackTeamMessage } = require("./team-system");
 const { handleGiveawayCommand, handleGiveawayButton, restoreGiveaways } = require("./giveaway-system");
 const { createDashboardServer } = require("./dashboard-server");
 const youtubeNotifications = require("./youtube-notifications");
+// Public Minecraft Java status lookup (no API key required).
+async function fetchMinecraftStatus(serverAddress) {
+  const host = String(serverAddress || "").trim().replace(/^https?:\\/\\//i, "").split(/[/?#]/)[0];
+  if (!host || host.length > 255 || !/^[a-zA-Z0-9.:-]+$/.test(host)) {
+    throw new Error("Enter a valid Minecraft Java server address, e.g. play.example.net");
+  }
+  const response = await fetch("https://api.mcsrvstat.us/3/" + encodeURIComponent(host), {
+    headers: { "User-Agent": "ZOYA-Discord-Bot/1.0" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new Error("Minecraft status service is temporarily unavailable (" + response.status + ").");
+  const data = await response.json();
+  const online = data.online === true;
+  const players = data.players || {};
+  const sample = Array.isArray(players.sample) ? players.sample : [];
+  const names = sample.map(player => String(player.name || "").replace(/[`*_~|]/g, "")).filter(Boolean).slice(0, 25);
+  const motd = Array.isArray(data.motd?.clean) ? data.motd.clean.join("\\n") : String(data.motd?.clean || "No server description provided.");
+  const e = new EmbedBuilder()
+    .setColor(online ? 0x2ECC71 : 0xE74C3C)
+    .setTitle((online ? "🟢 Minecraft Server Online" : "🔴 Minecraft Server Offline"))
+    .setDescription("**Server:** `" + host + "`\\n" + (online ? "The server is online and responding." : "The server did not respond or is offline."))
+    .addFields(
+      { name: "Players Online", value: online ? String(Number(players.online || 0)) + "/" + String(Number(players.max || 0)) : "0/0", inline: true },
+      { name: "Version", value: online ? String(data.version || "Unknown").slice(0, 100) : "Unavailable", inline: true },
+      { name: "MOTD", value: motd.slice(0, 1024) || "No description", inline: false }
+    )
+    .setFooter({ text: "ZOYA Bot • Minecraft Java Status" })
+    .setTimestamp();
+  if (online) {
+    e.addFields({ name: "Online Player Names", value: names.length ? names.join(", ").slice(0, 1024) : (Number(players.online || 0) > 0 ? "This server does not expose its player list." : "Nobody is online."), inline: false });
+    if (data.icon && /^data:image\\/png;base64,/.test(data.icon)) e.setThumbnail(data.icon);
+  }
+  return e;
+}
+
 
 const PREFIX = "!";
 const BOT_OWNER_ID = "1578992006716199004";
@@ -1490,6 +1525,17 @@ client.on("messageCreate", async message => {
 
   let args = message.content.trim().split(/\s+/);
   let command = args[0].toLowerCase();
+  if (command === "!mcstatus" || command === "!minecraftstatus") {
+    const serverAddress = args[1];
+    if (!serverAddress) return message.reply("Usage: !mcstatus SERVER_IP");
+    try {
+      const statusEmbed = await fetchMinecraftStatus(serverAddress);
+      return message.reply({ embeds: [statusEmbed] });
+    } catch (error) {
+      return message.reply("Minecraft status check failed: " + (error?.message || "Unknown error"));
+    }
+  }
+
 
   const premiumFeature = PREMIUM_FEATURE_COMMANDS.get(command);
   if (premiumFeature) {
@@ -2732,6 +2778,7 @@ const commands = [
       new SlashCommandBuilder().setName("guideline").setDescription("Show Zoya Bot usage guidelines"),
       new SlashCommandBuilder().setName("automod").setDescription("Configure Discord AutoMod").addStringOption(o => o.setName("action").setDescription("on, off, or status").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})),
       new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
+      new SlashCommandBuilder().setName("mcstatus").setDescription("Check a Minecraft Java server status").addStringOption(o => o.setName("server").setDescription("Server IP or domain, e.g. play.example.net").setRequired(true).setMaxLength(255)),
       new SlashCommandBuilder().setName("youtube").setDescription("Configure automatic YouTube video and live alerts")
         .addSubcommand(sc => sc.setName("add").setDescription("Track a YouTube channel").addStringOption(o => o.setName("channel_id").setDescription("YouTube channel ID (starts with UC)").setRequired(true)))
         .addSubcommand(sc => sc.setName("remove").setDescription("Stop tracking a YouTube channel").addStringOption(o => o.setName("channel_id").setDescription("YouTube channel ID").setRequired(true)))
@@ -2927,6 +2974,16 @@ client.on("interactionCreate", async interaction => {
   if (!interaction.isChatInputCommand()) return;
   const guild = interaction.guild, member = interaction.member, command = interaction.commandName;
   if (command === "youtube") return youtubeNotifications.handle(interaction);
+  if (command === "mcstatus") {
+    await interaction.deferReply();
+    try {
+      const statusEmbed = await fetchMinecraftStatus(interaction.options.getString("server", true));
+      return interaction.editReply({ embeds: [statusEmbed] });
+    } catch (error) {
+      return interaction.editReply({ content: "Minecraft status check failed: " + (error?.message || "Unknown error") });
+    }
+  }
+
   if (command === "announce") {
     if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "Manage Server permission required.", ephemeral: true });
     const channel = interaction.options.getChannel("channel", true);
