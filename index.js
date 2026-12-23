@@ -3291,8 +3291,9 @@ client.on("interactionCreate", async interaction => {
         "`/music`, `!music` — Play, pause, resume, skip, stop, queue, shuffle, loop and volume\n" +
         "`/afkvc`, `!afkvc` — Configure persistent AFK voice connection\n\n" +
         "**COMMUNITY**\n" +
-        "`!giveaway ...` — Start and manage giveaways\n" +
-        "`!team ...`, `!teamsetup` — Teams, points and leaderboard\n" +
+        "`/giveaway ...`, `!giveaway ...` — Start and manage giveaways\n" +
+        "`/team ...`, `!team ...` — Teams, points and leaderboard\n`/teamsetup`, `!teamsetup`, `/leaderboard`, `!leaderboard` — Setup and rankings\n" +
+        "`/youtube ...`, `!youtube ...` — YouTube upload and live alerts\n" +
         "`/rules`, `!rules` — Show server rules\n" +
         "`/guideline`, `!guideline` — Show bot usage guidelines\n\n" +
         "<:vm_announce:1581298965343899698> [Join Zoya Support](https://discord.gg/GXZwVcZQ3c)"
