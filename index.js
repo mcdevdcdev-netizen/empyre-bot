@@ -51,8 +51,8 @@ function persistentFile(name) {
 
 
 const { GoogleGenAI } = require("@google/genai");
-const { handleTeamCommand, trackTeamMessage } = require("./team-system");
-const { handleGiveawayCommand, handleGiveawayButton, restoreGiveaways } = require("./giveaway-system");
+const { handleTeamCommand, handleTeamInteraction, trackTeamMessage } = require("./team-system");
+const { handleGiveawayCommand, handleGiveawayInteraction, handleGiveawayButton, restoreGiveaways } = require("./giveaway-system");
 const { createDashboardServer } = require("./dashboard-server");
 const youtubeNotifications = require("./youtube-notifications");
 // Public Minecraft Java status lookup (no API key required).
@@ -1841,6 +1841,7 @@ client.on("messageCreate", async message => {
     return message.reply("Slowmode set to "+seconds+" seconds.");
   }
   if (await handleGiveawayCommand(message, client)) return;
+  if (await youtubeNotifications.handlePrefix(message)) return;
 
   try {
     if (await handleTeamCommand(message, embed)) return;
@@ -3065,6 +3066,8 @@ client.on("interactionCreate", async interaction => {
   if (!interaction.isChatInputCommand()) return;
   const guild = interaction.guild, member = interaction.member, command = interaction.commandName;
   if (command === "youtube") return youtubeNotifications.handle(interaction);
+  if (command === "giveaway") return handleGiveawayInteraction(interaction, client);
+  if (["team", "teamsetup", "leaderboard"].includes(command)) return handleTeamInteraction(interaction, embed);
   if (command === "mcstatus") {
     const sub = interaction.options.getSubcommand();
     if (sub === "check") {
