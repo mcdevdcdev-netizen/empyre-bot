@@ -996,7 +996,7 @@ function zoyaCommandEmoji(command) {
   if (/^premium$/.test(name)) return ZOYA_EMOJI.premium;
   if (/^ticket$/.test(name)) return ZOYA_EMOJI.ticket;
   if (/^(welcome|autorole)$/.test(name)) return ZOYA_EMOJI.welcome;
-  if (/^(warn|kick|ban|timeout|untimeout|purge|lock|unlock|slowmode|antinuke|antinuke-notify|antinuke-whitelist|automod|roleall|dm|dmall)$/.test(name)) return ZOYA_EMOJI.moderation;
+  if (/^(warn|kick|ban|timeout|untimeout|purge|lock|unlock|slowmode|antinuke|antinuke-notify|antinuke-whitelist|automod|roleall|dm|dmall|white|e)$/.test(name)) return ZOYA_EMOJI.moderation;
   if (/^(invite|team|giveaway)$/.test(name)) return ZOYA_EMOJI.invite;
   if (/^(make|ai)$/.test(name)) return ZOYA_EMOJI.image;
   if (/^ping$/.test(name)) return ZOYA_EMOJI.ping;
