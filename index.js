@@ -1695,12 +1695,12 @@ client.on("messageCreate", async message => {
   if (!message.channel.__zoyaEmbedSendWrapped) {
     const originalChannelSend = message.channel.send.bind(message.channel);
     message.channel.send = payload => {
-      if (typeof payload === "string") return originalChannelSend({ embeds: [embed(zoyaReplyEmoji(payload, command) + " Zoya Bot", payload)] });
+      if (typeof payload === "string") return originalChannelSend({ embeds: [embed(zoyaReplyEmoji(payload) + " Zoya Bot", payload)] });
       if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
         const { content, ...rest } = payload;
-        return originalChannelSend({ ...rest, embeds: [embed(zoyaReplyEmoji(content, command) + " Zoya Bot", content)] });
+        return originalChannelSend({ ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] });
       }
-      return originalChannelSend(decorateZoyaEmbeds(payload, command));
+      return originalChannelSend(decorateZoyaEmbeds(payload));
     };
     message.channel.__zoyaEmbedSendWrapped = true;
   }
