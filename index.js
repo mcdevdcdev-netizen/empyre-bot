@@ -39,10 +39,23 @@ const { handleGiveawayCommand, handleGiveawayButton, restoreGiveaways } = requir
 const PREFIX = "!";
 const BOT_OWNER_ID = "1578992006716199004";
 const SUPPORT_SERVER_URL = "https://discord.gg/GXZwVcZQ3c";
-const PREMIUM_FILE = path.join(__dirname, "premium-servers.json");
+const PREMIUM_DATA_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH || "/data";
+try { fs.mkdirSync(PREMIUM_DATA_DIR, { recursive: true }); } catch (_) {}
+const PREMIUM_FILE = path.join(PREMIUM_DATA_DIR, "premium-servers.json");
 let premiumServers = new Set();
-try { premiumServers = new Set(JSON.parse(fs.readFileSync(PREMIUM_FILE, "utf8"))); } catch (_) {}
-function savePremiumServers() { fs.writeFileSync(PREMIUM_FILE, JSON.stringify([...premiumServers], null, 2)); }
+try {
+  premiumServers = new Set(JSON.parse(fs.readFileSync(PREMIUM_FILE, "utf8")));
+} catch (_) {
+  // Migrate grants from the old app-directory file into the persistent Railway volume.
+  try {
+    premiumServers = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, "premium-servers.json"), "utf8")));
+    fs.writeFileSync(PREMIUM_FILE, JSON.stringify([...premiumServers], null, 2));
+  } catch (_) {}
+}
+function savePremiumServers() {
+  fs.mkdirSync(PREMIUM_DATA_DIR, { recursive: true });
+  fs.writeFileSync(PREMIUM_FILE, JSON.stringify([...premiumServers], null, 2));
+}
 function isPremiumGuild(guildId) { return premiumServers.has(String(guildId)); }
 
 const topggVoteCache = new Map();
