@@ -3181,16 +3181,17 @@ const commands = [
       new SlashCommandBuilder().setName("logs").setDescription("Configure server logs").addSubcommand(sc => sc.setName("setup").setDescription("Create automatic log category and channels")).addSubcommand(sc => sc.setName("on").setDescription("Enable logs")).addSubcommand(sc => sc.setName("off").setDescription("Disable logs")).addSubcommand(sc => sc.setName("channel").setDescription("Set log channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))),
       new SlashCommandBuilder().setName("announce").setDescription("Send a custom server announcement").addChannelOption(o => o.setName("channel").setDescription("Destination text channel").setRequired(true)).addStringOption(o => o.setName("title").setDescription("Announcement title").setRequired(true).setMaxLength(256)).addStringOption(o => o.setName("message").setDescription("Announcement message").setRequired(true).setMaxLength(4000)).addStringOption(o => o.setName("color").setDescription("Hex colour, e.g. 7C4DFF").setMaxLength(7)).addBooleanOption(o => o.setName("everyone").setDescription("Mention @everyone")),
       new SlashCommandBuilder().setName("purge").setDescription("Delete recent messages").addIntegerOption(o => o.setName("amount").setDescription("1 to 500").setMinValue(1).setMaxValue(500).setRequired(true)),
-      new SlashCommandBuilder().setName("play").setDescription("Play a song or music URL").addStringOption(o => o.setName("query").setDescription("Song name or music URL").setRequired(true)),
-      new SlashCommandBuilder().setName("pause").setDescription("Pause the current song"),
-      new SlashCommandBuilder().setName("resume").setDescription("Resume the paused song"),
-      new SlashCommandBuilder().setName("skip").setDescription("Skip the current song"),
-      new SlashCommandBuilder().setName("stop").setDescription("Stop music, clear the queue and leave voice"),
-      new SlashCommandBuilder().setName("vol").setDescription("Set or view music volume (Premium up to 500%)").addIntegerOption(o => o.setName("percent").setDescription("Volume: 0-100 free, 0-500 Premium").setMinValue(0).setMaxValue(500).setRequired(false)),
-      new SlashCommandBuilder().setName("queue").setDescription("Show the music queue"),
-      new SlashCommandBuilder().setName("nowplaying").setDescription("Show the currently playing song"),
-      new SlashCommandBuilder().setName("shuffle").setDescription("Shuffle upcoming songs"),
-      new SlashCommandBuilder().setName("loop").setDescription("Set music repeat mode").addStringOption(o => o.setName("mode").setDescription("Repeat mode").setRequired(true).addChoices({name:"Off",value:"off"},{name:"Track",value:"track"},{name:"Queue",value:"queue"})),
+      new SlashCommandBuilder().setName("music").setDescription("Music player controls")
+        .addSubcommand(sc => sc.setName("play").setDescription("Play a song or music URL").addStringOption(o => o.setName("query").setDescription("Song name or music URL").setRequired(true)))
+        .addSubcommand(sc => sc.setName("pause").setDescription("Pause the current song"))
+        .addSubcommand(sc => sc.setName("resume").setDescription("Resume the paused song"))
+        .addSubcommand(sc => sc.setName("skip").setDescription("Skip the current song"))
+        .addSubcommand(sc => sc.setName("stop").setDescription("Stop music, clear the queue and leave voice"))
+        .addSubcommand(sc => sc.setName("vol").setDescription("Set or view music volume (Premium up to 500%)").addIntegerOption(o => o.setName("percent").setDescription("Volume: 0-100 free, 0-500 Premium").setMinValue(0).setMaxValue(500).setRequired(false)))
+        .addSubcommand(sc => sc.setName("queue").setDescription("Show the music queue"))
+        .addSubcommand(sc => sc.setName("nowplaying").setDescription("Show the currently playing song"))
+        .addSubcommand(sc => sc.setName("shuffle").setDescription("Shuffle upcoming songs"))
+        .addSubcommand(sc => sc.setName("loop").setDescription("Set music repeat mode").addStringOption(o => o.setName("mode").setDescription("Repeat mode").setRequired(true).addChoices({name:"Off",value:"off"},{name:"Track",value:"track"},{name:"Queue",value:"queue"}))),
       new SlashCommandBuilder().setName("giveaway").setDescription("Create and manage custom giveaways")
         .addSubcommand(sc => sc.setName("start").setDescription("Start a giveaway")
           .addStringOption(o => o.setName("duration").setDescription("Duration such as 30m, 2h, or 1d (max 30d)").setRequired(true))
@@ -3328,7 +3329,7 @@ client.on("interactionCreate", async interaction => {
   }
 
   if (!interaction.isChatInputCommand()) return;
-  const guild = interaction.guild, member = interaction.member, command = interaction.commandName;
+  const guild = interaction.guild, member = interaction.member, command = interaction.commandName === "music" ? interaction.options.getSubcommand() : interaction.commandName;
   if (command === "youtube") return youtubeNotifications.handle(interaction);
   if (command === "giveaway") return handleGiveawayInteraction(interaction, client);
   if (["team", "teamsetup", "leaderboard"].includes(command)) return handleTeamInteraction(interaction, embed);
