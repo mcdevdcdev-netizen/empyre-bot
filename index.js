@@ -954,17 +954,47 @@ function getAntiNukeWhitelist(guildId) {
 
 // Lavalink v4 music engine. Credentials are supplied by Railway environment variables.
 
+// One shared visual system for every embed-based command.
+// Keep only a tiny set of useful Nitro status marks; remove decorative emoji clutter.
+const ZOYA_ALLOWED_EMOJI = new Set([
+  "1581300245575372811", // brand
+  "1581300414131867779", // success
+  "1581997772964499490"  // error
+]);
+function cleanZoyaText(value) {
+  if (typeof value !== "string") return value;
+  let text = value.replace(/<a?:[A-Za-z0-9_]+:(\d+)>/g, (match, id) =>
+    ZOYA_ALLOWED_EMOJI.has(id) ? match : ""
+  );
+  try {
+    text = text.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "");
+  } catch (_) {}
+  return text.replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").trim();
+}
 function zoyaEmbed(builder) {
-  if (!builder.data.footer) builder.setFooter({ text: "Zoya Bot" });
+  if (!builder.data.color) builder.setColor(0x2B2D31);
+  if (!builder.data.footer) builder.setFooter({ text: "ZOYA Bot" });
+  const data = builder.data || {};
+  if (typeof data.title === "string") builder.setTitle(cleanZoyaText(data.title));
+  if (typeof data.description === "string") builder.setDescription(cleanZoyaText(data.description));
+  if (Array.isArray(data.fields)) {
+    builder.setFields(data.fields.map(field => ({
+      ...field,
+      name: cleanZoyaText(field.name),
+      value: cleanZoyaText(field.value)
+    })));
+  }
+  if (data.footer?.text) builder.setFooter({ ...data.footer, text: cleanZoyaText(data.footer.text) });
+  if (data.author?.name) builder.setAuthor({ ...data.author, name: cleanZoyaText(data.author.name) });
   return builder;
 }
 
 function embed(title, description) {
   return zoyaEmbed(new EmbedBuilder())
-    .setColor(0x5865F2)
+    .setColor(0x2B2D31)
     .setTitle(title)
     .setDescription(description)
-    .setFooter({ text: "Zoya Bot" })
+    .setFooter({ text: "ZOYA Bot" })
     .setTimestamp();
 }
 
