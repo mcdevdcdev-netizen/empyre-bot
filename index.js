@@ -1685,20 +1685,20 @@ client.on("messageCreate", async message => {
   // Make every prefix-command text response an embed while preserving existing embeds/components/files.
   const originalMessageReply = message.reply.bind(message);
   message.reply = payload => {
-    if (typeof payload === "string") return originalMessageReply({ embeds: [embed(zoyaReplyEmoji(payload) + " Zoya Bot", payload)] });
+    if (typeof payload === "string") return originalMessageReply({ embeds: [embed(zoyaReplyEmoji(payload, command) + " Zoya Bot", payload)] });
     if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
       const { content, ...rest } = payload;
-      return originalMessageReply({ ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] });
+      return originalMessageReply({ ...rest, embeds: [embed(zoyaReplyEmoji(content, command) + " Zoya Bot", content)] });
     }
     return originalMessageReply(decorateZoyaEmbeds(payload, command));
   };
   if (!message.channel.__zoyaEmbedSendWrapped) {
     const originalChannelSend = message.channel.send.bind(message.channel);
     message.channel.send = payload => {
-      if (typeof payload === "string") return originalChannelSend({ embeds: [embed(zoyaReplyEmoji(payload) + " Zoya Bot", payload)] });
+      if (typeof payload === "string") return originalChannelSend({ embeds: [embed(zoyaReplyEmoji(payload, interaction.commandName) + " Zoya Bot", payload)] });
       if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
         const { content, ...rest } = payload;
-        return originalChannelSend({ ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] });
+        return originalChannelSend({ ...rest, embeds: [embed(zoyaReplyEmoji(content, interaction.commandName) + " Zoya Bot", content)] });
       }
       return originalChannelSend(decorateZoyaEmbeds(payload, command));
     };
