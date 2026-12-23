@@ -29,32 +29,37 @@ async function fetchFeed(channelId) {
   return { id, title: get("title"), author: get("name"), published: get("published"), url: "https://www.youtube.com/watch?v=" + id };
 }
 async function findLive(channelId) {
-  // Public YouTube /live page: no API key or private credentials required.
-  // YouTube normally redirects this URL to the active livestream watch page.
-  const res = await fetch("https://www.youtube.com/channel/" + encodeURIComponent(channelId) + "/live", {
-    redirect: "follow",
-    signal: AbortSignal.timeout(15000),
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; ZOYA-YouTube-Alerts/1.0)", "Accept-Language": "en-US,en;q=0.9" }
-  });
-  if (!res.ok) return null;
-  const finalUrl = res.url || "";
-  let id = (finalUrl.match(/[?&]v=([a-zA-Z0-9_-]{11})/) || [])[1];
-  let html = "";
-  if (!id) {
-    html = await res.text();
-    const player = html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
-    const liveFlag = /"isLive":true|"isLiveContent":true|"isLiveNow":true/.test(html);
-    if (player && liveFlag) id = player[1];
+  // Public Invidious API: no Google API key or authentication required.
+  // Try maintained public instances in order; public instances can be rate-limited or unavailable.
+  const instances = [
+    "https://inv.nadeko.net",
+    "https://invidious.nerdvpn.de",
+    "https://yt.chocolatemoo53.com",
+    "https://invidious.tiekoetter.com"
+  ];
+  for (const base of instances) {
+    try {
+      const url = base + "/api/v1/channels/" + encodeURIComponent(channelId) + "/streams";
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(12000),
+        headers: { "Accept": "application/json", "User-Agent": "ZOYA-YouTube-Alerts/1.0" }
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const videos = Array.isArray(data) ? data : (data.videos || []);
+      const live = videos.find(v => v && v.liveNow === true && v.videoId);
+      if (live) return {
+        id: live.videoId,
+        title: live.title || "Live stream",
+        author: live.author || "YouTube creator",
+        url: "https://www.youtube.com/watch?v=" + live.videoId
+      };
+      return null;
+    } catch (error) {
+      console.warn("[YOUTUBE ALERTS] Public Invidious instance failed:", base, error?.message || error);
+    }
   }
-  if (!id) return null;
-  const title = (html.match(/"title":"((?:\\\\.|[^"\\\\])*)"/) || [])[1];
-  const author = (html.match(/"channelName":"((?:\\\\.|[^"\\\\])*)"/) || [])[1];
-  return {
-    id,
-    title: title ? clean(title.replace(/\\\\u0026/g, "&").replace(/\\\\\\\\/g, "\\\\")) : "Live stream",
-    author: author ? clean(author) : "YouTube creator",
-    url: "https://www.youtube.com/watch?v=" + id
-  };
+  throw new Error("All public YouTube API instances are unavailable; will retry next poll.");
 }
 function alertEmbed(title, description, url, live) {
   const e = new EmbedBuilder().setColor(live ? 0xED4245 : 0xFF0033).setTitle(title).setDescription(description)
@@ -81,7 +86,7 @@ async function poll(client) {
           });
         }
         tracked.lastVideoId = latest.id;
-        if (process.env.YOUTUBE_API_KEY) {
+        {
           const live = await findLive(channelId);
           if (live && live.id !== tracked.activeLiveId) {
             await channel.send({
