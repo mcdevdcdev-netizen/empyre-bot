@@ -1008,6 +1008,25 @@ function zoyaReplyEmoji(text) {
   return ZOYA_EMOJI.brand;
 }
 
+// Normalize command embed titles so every prefix/slash response uses the
+// correct feature emoji, even when an older command supplied a mismatched one.
+function decorateZoyaEmbeds(payload) {
+  if (!payload || typeof payload !== "object" || !Array.isArray(payload.embeds) || !payload.embeds.length) return payload;
+  const embeds = payload.embeds.map(item => {
+    try {
+      const builder = item instanceof EmbedBuilder ? item : EmbedBuilder.from(item);
+      const title = String(builder.data?.title || "").trim();
+      if (!title) return builder;
+      const body = String(builder.data?.description || "");
+      const emoji = zoyaReplyEmoji(title + " " + body);
+      const cleanTitle = title.replace(/^(?:<a?:[a-zA-Z0-9_]+:\\d+>|[🏓✅❌⚠️🎵🎮📢💎])\\s*/u, "").trim();
+      builder.setTitle(emoji + " " + cleanTitle);
+      return builder;
+    } catch (_) { return item; }
+  });
+  return { ...payload, embeds };
+}
+
 
 const ANNOUNCEMENT_DATA_DIR = process.env.ANNOUNCEMENT_DATA_DIR || "/data";
 try { fs.mkdirSync(ANNOUNCEMENT_DATA_DIR, { recursive: true }); } catch (_) {}
@@ -1650,17 +1669,17 @@ client.on("messageCreate", async message => {
       const { content, ...rest } = payload;
       return originalMessageReply({ ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] });
     }
-    return originalMessageReply(payload);
+    return originalMessageReply(decorateZoyaEmbeds(payload));
   };
   if (!message.channel.__zoyaEmbedSendWrapped) {
     const originalChannelSend = message.channel.send.bind(message.channel);
     message.channel.send = payload => {
-      if (typeof payload === "string") return originalChannelSend({ embeds: [embed("<a:config:1581298831260254241> Zoya Bot", payload)] });
+      if (typeof payload === "string") return originalChannelSend({ embeds: [embed(zoyaReplyEmoji(payload) + " Zoya Bot", payload)] });
       if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
         const { content, ...rest } = payload;
-        return originalChannelSend({ ...rest, embeds: [embed("<a:config:1581298831260254241> Zoya Bot", content)] });
+        return originalChannelSend({ ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] });
       }
-      return originalChannelSend(payload);
+      return originalChannelSend(decorateZoyaEmbeds(payload));
     };
     message.channel.__zoyaEmbedSendWrapped = true;
   }
@@ -2492,9 +2511,9 @@ client.on("messageCreate", async message => {
       embeds: [
         zoyaEmbed(new EmbedBuilder())
           .setColor(0x5865F2)
-          .setTitle("<:discord:1581994416183181372> Zoya Bot • Pong!")
+          .setTitle(ZOYA_EMOJI.ping + " Zoya Bot • Pong!")
           .setDescription(
-            "<a:18:1581298552519270440> **Connection:** Online\n" +
+            "${ZOYA_EMOJI.online} **Connection:** Online\n" +
             "<:ms_tick:1581299667256484012> **Response latency:** `" + responseLatency + " ms`\n" +
             "<:ms_tick:1581299667256484012> **WebSocket latency:** `" + wsText + "`"
           )
@@ -3135,7 +3154,7 @@ client.on("interactionCreate", async interaction => {
         const { content, ...rest } = payload;
         return { ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] };
       }
-      return payload;
+      return decorateZoyaEmbeds(payload);
     };
     interaction.reply = payload => originalReply(asZoyaEmbed(payload));
     interaction.editReply = payload => originalEditReply(asZoyaEmbed(payload));
