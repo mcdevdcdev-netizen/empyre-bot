@@ -231,7 +231,7 @@ async function sendInviteTrackingMessage(guild, member, attribution, isTest = fa
   if (member?.user) e.setThumbnail(member.user.displayAvatarURL({ extension: "png", size: 256 }));
   await channel.send({ embeds: [e] });
 }
-client.once("ready", async () => {
+client.once("clientReady", async () => {
   for (const guild of client.guilds.cache.values()) await refreshInviteSnapshot(guild);
 });
 client.on("inviteCreate", invite => refreshInviteSnapshot(invite.guild));
@@ -421,7 +421,7 @@ async function runTicketAgent(message, category, requestVersion) {
     "Latest member message: " + message.content
   ].join("\n\n");
   await message.channel.sendTyping().catch(() => {});
-  const result = await ai.models.generateContent({ model: process.env.TICKET_AGENT_MODEL || process.env.GEMINI_MODEL || "gemini-2.5-flash", contents: prompt });
+  const result = await ai.models.generateContent({ model: process.env.TICKET_AGENT_MODEL || process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", contents: prompt });
   if (ticketAgentPaused.has(channelId) || ticketAgentVersions.get(channelId) !== requestVersion) return;
   const answer = String(result.text || "I couldn't prepare a useful reply. A support staff member can help with this.").trim();
   if (!answer) return;
@@ -894,7 +894,7 @@ function startStatusRefreshLoop() {
   }, 5 * 1000);
 }
 
-client.once("ready", async () => {
+client.once("clientReady", async () => {
   for (const [guildId, channelId] of afkChannels) {
     try {
       const guild = await client.guilds.fetch(guildId);
@@ -907,7 +907,7 @@ client.once("ready", async () => {
   startAfkVoiceWatchdog();
 });
 
-client.once("ready", async () => {
+client.once("clientReady", async () => {
   console.log(`Logged in as ${client.user.tag}`);
   try {
     if (!lavalinkPassword) {
@@ -2512,7 +2512,7 @@ client.on("messageCreate", async message => {
   ].join("\n");
   try {
     await message.channel.sendTyping();
-    const result = await ai.models.generateContent({ model: process.env.GEMINI_MODEL || "gemini-2.5-flash", contents: prompt });
+    const result = await ai.models.generateContent({ model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", contents: prompt });
     if (aiPausedUsers.has(userKey) || aiRequestVersions.get(userKey) !== version || !aiEnabled.has(message.guild.id)) return;
     const answer = String(result.text || "I could not generate a response. Please try again.").trim();
     if (!answer) return;
@@ -2561,7 +2561,7 @@ async function setZoyaAutoMod(guild, enabled) {
     }
     // Discord allows only one native AutoMod rule with the SPAM (trigger type 3) trigger.
     // Reuse an existing server spam rule rather than attempting to create a second one.
-    if (definition.triggerType === 3 && rules.some(rule => rule.triggerType === 3)) continue;
+    if ((definition.triggerType === 3 || definition.triggerType === 5) && rules.some(rule => rule.triggerType === definition.triggerType)) continue;
     await guild.autoModerationRules.create(payload, "Zoya AutoMod setup");
   }
   let raidSettings = {}; try { raidSettings = JSON.parse(fs.readFileSync(path.join(__dirname, "anti-raid-settings.json"), "utf8")); } catch (_) {}
@@ -2569,7 +2569,7 @@ async function setZoyaAutoMod(guild, enabled) {
   return "Zoya AutoMod is ON. Anti-spam, anti-mention-spam, anti-link, anti-bad-words, anti-scam, and Anti-Raid protections are enabled.";
 }
 
-client.once("ready", async () => {
+client.once("clientReady", async () => {
   try {
     const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
 const commands = [
