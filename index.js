@@ -35,6 +35,7 @@ const os = require("os");
 const { GoogleGenAI } = require("@google/genai");
 const { handleTeamCommand, trackTeamMessage } = require("./team-system");
 const { handleGiveawayCommand, handleGiveawayButton, restoreGiveaways } = require("./giveaway-system");
+const { createDashboardServer } = require("./dashboard-server");
 
 const PREFIX = "!";
 const BOT_OWNER_ID = "1578992006716199004";
@@ -240,6 +241,8 @@ function saveWelcomeSettings() {
   fs.mkdirSync(WELCOME_DATA_DIR, { recursive: true });
   fs.writeFileSync(WELCOME_SETTINGS_FILE, JSON.stringify(welcomeSettings, null, 2));
 }
+
+createDashboardServer({ client, welcomeSettings, saveWelcomeSettings });
 function getWelcomeEmbed(member) {
   const cfg = welcomeSettings[member.guild.id] || {};
   const replace = value => String(value ?? "").replace(/\{user\}/gi, member.toString()).replace(/\{username\}/gi, member.user.username).replace(/\{server\}/gi, member.guild.name).replace(/\{count\}/gi, String(member.guild.memberCount));
