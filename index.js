@@ -1432,14 +1432,16 @@ client.on("messageCreate", async message => {
   }
 
   if (command === "!premium") {
-    if (args[1]?.toLowerCase() !== "access") return message.reply({ embeds: [embed("Zoya Premium", "Premium access is managed by the bot owner.\n\n**Support Server:** " + SUPPORT_SERVER_URL + "\n**Server Premium Status:** " + (isPremiumGuild(message.guild.id) ? "ACTIVE" : "NOT ACTIVE"))] });
-    if (message.author.id !== BOT_OWNER_ID) return message.reply({ embeds: [embed("Owner only", "Only the Zoya Bot owner can grant premium access.")] });
-    const targetGuildId = (args[2] || "").replace(/[^0-9]/g, "");
-    if (!/^\d{17,20}$/.test(targetGuildId)) return message.reply({ embeds: [embed("Invalid Server ID", "Usage: !premium access SERVER_ID")] });
+    if (args[1]?.toLowerCase() !== "access") return message.reply({ embeds: [embed("ZOYA Premium", "**Support Server:** " + SUPPORT_SERVER_URL + "\n**Server Premium Status:** " + (isPremiumGuild(message.guild.id) ? "ACTIVE" : "NOT ACTIVE") + "\n\n**Premium:** AI Chat, AI Ticket Agent, Anti-Nuke, AutoMod, Invite Tracking and higher AI Image Generator limits.\n**Free:** Giveaways and all other core bot features.")] });
+    if (message.author.id !== BOT_OWNER_ID) return message.reply({ embeds: [embed("Owner only", "Only the bot owner can grant Premium access.")] });
+    if ((args[2] || "").toLowerCase() !== "give") return message.reply({ embeds: [embed("Premium access usage", "Use !premium access give SERVER_ID.")] });
+    const targetGuildId = (args[3] || "").replace(/[^0-9]/g, "");
+    if (!/^\d{17,20}$/.test(targetGuildId)) return message.reply({ embeds: [embed("Invalid Server ID", "Usage: !premium access give SERVER_ID")] });
     premiumServers.add(targetGuildId);
     try { savePremiumServers(); return message.reply({ embeds: [embed("Premium activated", "Premium access has been enabled for server ID **" + targetGuildId + "**.")] }); }
     catch (error) { premiumServers.delete(targetGuildId); console.error("[PREMIUM] Save failed:", error); return message.reply({ embeds: [embed("Premium save failed", "Could not save premium access. Check file permissions.")] }); }
   }
+
   // Auto-role and bulk role administration.
   const AUTO_ROLE_FILE = path.join(__dirname, "autorole-settings.json");
   if (!globalThis.__zoyaAutoRoleSettings) {
@@ -2523,6 +2525,16 @@ client.on("messageCreate", async message => {
       return message.channel.send({ embeds: [ticketEmbed("<a:online:1581298615928885379> Ticket AI ready", "I'm already active. How can I help?")] });
     }
     if (!isTicketOwner) return;
+    const ticketAccess = await canUsePremiumFeature(message.guild.id, message.author.id);
+    if (!ticketAccess.allowed) {
+      const noticeKey = "ticket:" + message.guild.id + ":" + message.author.id;
+      const lastNotice = premiumNoticeCooldowns.get(noticeKey) || 0;
+      if (Date.now() - lastNotice > 60000) {
+        premiumNoticeCooldowns.set(noticeKey, Date.now());
+        await message.channel.send({ embeds: [premiumVoteEmbed("AI Ticket Agent", ticketAccess.configured, ticketAccess.error)] }).catch(() => {});
+      }
+      return;
+    }
     const category = ticketParts[4];
     if (!category) {
       await sendTicketCategoryPicker(message.channel).catch(error => console.error("[TICKET AGENT] Category picker failed:", error));
@@ -2543,6 +2555,16 @@ client.on("messageCreate", async message => {
   }
 
   if (!aiEnabled.has(message.guild.id)) return;
+  const aiAccess = await canUsePremiumFeature(message.guild.id, message.author.id);
+  if (!aiAccess.allowed) {
+    const noticeKey = "ai:" + message.guild.id + ":" + message.author.id;
+    const lastNotice = premiumNoticeCooldowns.get(noticeKey) || 0;
+    if (Date.now() - lastNotice > 60000) {
+      premiumNoticeCooldowns.set(noticeKey, Date.now());
+      await message.channel.send({ embeds: [premiumVoteEmbed("AI Chat", aiAccess.configured, aiAccess.error)] }).catch(() => {});
+    }
+    return;
+  }
   const userKey = message.guild.id + ":" + message.author.id;
   const stopText = message.content.trim().toLowerCase().replace(/[.!?,]+$/g, "");
   if (/^(stop|stop it|stop now|stop replying|stop responding|dont reply|do not reply|shut up|be quiet|quiet|pause|bas karo|bas kar|chup|chup ho jao|band ho jao|ruk jao|reply mat karo|message mat karo|ab reply mat karna)$/.test(stopText)) {
@@ -2637,7 +2659,11 @@ const commands = [
       new SlashCommandBuilder().setName("guideline").setDescription("Show Zoya Bot usage guidelines"),
       new SlashCommandBuilder().setName("automod").setDescription("Configure Discord AutoMod").addStringOption(o => o.setName("action").setDescription("on, off, or status").setRequired(true).addChoices({name:"on",value:"on"},{name:"off",value:"off"},{name:"status",value:"status"})),
       new SlashCommandBuilder().setName("help").setDescription("Show Zoya Bot commands"),
-      new SlashCommandBuilder().setName("premium").setDescription("View Zoya Premium and support server").addSubcommand(sc => sc.setName("bot").setDescription("Show the Zoya support server link")).addSubcommand(sc => sc.setName("access").setDescription("Grant premium access to a server (bot owner only)").addStringOption(o => o.setName("server_id").setDescription("Discord server ID").setRequired(true))),
+      new SlashCommandBuilder().setName("premium").setDescription("View ZOYA Premium and support server")
+        .addSubcommand(sc => sc.setName("bot").setDescription("Show the ZOYA support server link"))
+        .addSubcommandGroup(g => g.setName("access").setDescription("Bot-owner Premium access controls")
+          .addSubcommand(sc => sc.setName("give").setDescription("Grant Premium to a server (bot owner only)")
+            .addStringOption(o => o.setName("server_id").setDescription("Discord server ID").setRequired(true)))),
       new SlashCommandBuilder().setName("ping").setDescription("Check bot latency"),
       new SlashCommandBuilder().setName("make").setDescription("Generate an AI image with Zoya Image Studio").addStringOption(o => o.setName("prompt").setDescription("Describe the image you want").setRequired(true).setMaxLength(1500)),
       new SlashCommandBuilder().setName("status").setDescription("Configure the auto-restoring live status message").addSubcommand(sc => sc.setName("channel").setDescription("Choose status channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))).addSubcommand(sc => sc.setName("on").setDescription("Enable live status")).addSubcommand(sc => sc.setName("off").setDescription("Disable live status")),
@@ -2939,17 +2965,23 @@ client.on("interactionCreate", async interaction => {
   if (command === "premium") {
     const sub = interaction.options.getSubcommand();
     if (sub === "bot") {
-      const status = guild ? (isPremiumGuild(guild.id) ? "ACTIVE" : "NOT ACTIVE") : "Use this command inside your server to view its status."; 
-      return interaction.reply({ embeds: [embed("Zoya Premium", "**Support Server:** " + SUPPORT_SERVER_URL + "\n**This Server:** " + status)], ephemeral: true });
+      const status = guild ? (isPremiumGuild(guild.id) ? "ACTIVE" : "NOT ACTIVE") : "Use this command inside your server to view its status.";
+      return interaction.reply({ embeds: [embed("ZOYA Premium", "**Support Server:** " + SUPPORT_SERVER_URL + "\n**This Server:** " + status + "\n\n**Premium:** AI Chat, AI Ticket Agent, Anti-Nuke, AutoMod, Invite Tracking and higher AI Image Generator limits.\n**Free:** Giveaways and all other core bot features.")], ephemeral: true });
     }
-    if (interaction.user.id !== BOT_OWNER_ID) return interaction.reply({ embeds: [embed("Owner only", "Only the Zoya Bot owner can grant premium access.")], ephemeral: true });
+    if (interaction.user.id !== BOT_OWNER_ID) return interaction.reply({ embeds: [embed("Owner only", "Only the bot owner can grant Premium access.")], ephemeral: true });
+    if (interaction.options.getSubcommandGroup() !== "access" || sub !== "give") return interaction.reply({ content: "Use /premium access give SERVER_ID.", ephemeral: true });
     const targetGuildId = interaction.options.getString("server_id", true).replace(/[^0-9]/g, "");
     if (!/^\d{17,20}$/.test(targetGuildId)) return interaction.reply({ content: "Invalid Discord server ID. Enter a 17–20 digit server ID.", ephemeral: true });
     premiumServers.add(targetGuildId);
     try { savePremiumServers(); return interaction.reply({ embeds: [embed("Premium activated", "Premium access has been enabled for server ID **" + targetGuildId + "**.")], ephemeral: true }); }
-    catch (error) { premiumServers.delete(targetGuildId); console.error("[PREMIUM] Save failed:", error); return interaction.reply({ content: "Could not save premium access. Check hosting file permissions.", ephemeral: true }); }
+    catch (error) { premiumServers.delete(targetGuildId); console.error("[PREMIUM] Save failed:", error); return interaction.reply({ content: "Could not save Premium access. Check hosting file permissions.", ephemeral: true }); }
   }
   if (!guild) return interaction.reply({content:"Use this command in a server.",ephemeral:true});
+  const premiumFeature = PREMIUM_SLASH_COMMANDS.get(command);
+  if (premiumFeature) {
+    const access = await canUsePremiumFeature(guild.id, interaction.user.id);
+    if (!access.allowed) return interaction.reply({ embeds: [premiumVoteEmbed(premiumFeature, access.configured, access.error)], ephemeral: true });
+  }
   if (command === "ping") return interaction.reply({embeds:[zoyaEmbed(new EmbedBuilder()).setColor(0x5865F2).setTitle("Zoya Bot • Pong!").setDescription("WebSocket latency: "+client.ws.ping+"ms")]});
   if (command === "make") {
     const prompt = interaction.options.getString("prompt", true).trim();
