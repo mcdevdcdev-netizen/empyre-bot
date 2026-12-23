@@ -1608,8 +1608,34 @@ client.on("messageCreate", async message => {
   let args = message.content.trim().split(/\s+/);
   let command = args[0].toLowerCase();
   if (command === "!mcstatus" || command === "!minecraftstatus") {
+    const sub = (args[1] || "").toLowerCase();
+    if (sub === "panel") {
+      if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply("Manage Server permission required.");
+      const channel = message.mentions.channels.first();
+      const serverAddress = args.slice(3).join(" ").trim();
+      if (!channel || !channel.isTextBased() || !channel.isSendable() || !serverAddress) return message.reply("Usage: !mcstatus panel #channel SERVER_IP");
+      try {
+        await fetchMinecraftStatus(serverAddress);
+        minecraftPanelSettings[message.guild.id] = { channelId: channel.id, serverAddress, messageId: minecraftPanelSettings[message.guild.id]?.messageId || null };
+        saveMinecraftPanelSettings();
+        await refreshMinecraftPanel(message.guild.id, true);
+        return message.reply("Minecraft live status panel configured in " + channel + ". It auto-refreshes and restores if deleted.");
+      } catch (error) { return message.reply("Minecraft panel setup failed: " + (error?.message || error)); }
+    }
+    if (sub === "remove") {
+      if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply("Manage Server permission required.");
+      const cfg = minecraftPanelSettings[message.guild.id];
+      if (!cfg) return message.reply("No Minecraft status panel is configured in this server.");
+      delete minecraftPanelSettings[message.guild.id];
+      saveMinecraftPanelSettings();
+      if (cfg.messageId) {
+        const ch = await message.guild.channels.fetch(cfg.channelId).catch(() => null);
+        if (ch?.messages) await ch.messages.delete(cfg.messageId).catch(() => {});
+      }
+      return message.reply("Minecraft status panel removed.");
+    }
     const serverAddress = args[1];
-    if (!serverAddress) return message.reply("Usage: !mcstatus SERVER_IP");
+    if (!serverAddress) return message.reply("Usage: !mcstatus SERVER_IP | !mcstatus panel #channel SERVER_IP | !mcstatus remove");
     try {
       const statusEmbed = await fetchMinecraftStatus(serverAddress);
       return message.reply({ embeds: [statusEmbed] });
