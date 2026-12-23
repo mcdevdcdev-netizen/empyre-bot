@@ -2513,7 +2513,7 @@ client.on("messageCreate", async message => {
           .setColor(0x5865F2)
           .setTitle(ZOYA_EMOJI.ping + " Zoya Bot • Pong!")
           .setDescription(
-            "${ZOYA_EMOJI.online} **Connection:** Online\n" +
+            ZOYA_EMOJI.online + " **Connection:** Online\n" +
             "<:ms_tick:1581299667256484012> **Response latency:** `" + responseLatency + " ms`\n" +
             "<:ms_tick:1581299667256484012> **WebSocket latency:** `" + wsText + "`"
           )
