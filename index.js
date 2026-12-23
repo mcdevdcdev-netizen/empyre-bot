@@ -988,7 +988,29 @@ const ZOYA_EMOJI = {
   image: "<:amethyst:1581300245575372811>"
 };
 
-function zoyaReplyEmoji(text) {
+function zoyaCommandEmoji(command) {
+  const name = String(command || "").toLowerCase().split(/\\s+/)[0].replace(/^!/, "").replace(/^\\//, "");
+  if (/^(mcstatus|minecraftstatus)$/.test(name)) return ZOYA_EMOJI.minecraft;
+  if (/^youtube$/.test(name)) return ZOYA_EMOJI.youtube;
+  if (/^(music|afkvc)$/.test(name)) return ZOYA_EMOJI.music;
+  if (/^premium$/.test(name)) return ZOYA_EMOJI.premium;
+  if (/^ticket$/.test(name)) return ZOYA_EMOJI.ticket;
+  if (/^(welcome|autorole)$/.test(name)) return ZOYA_EMOJI.welcome;
+  if (/^(warn|kick|ban|timeout|untimeout|purge|lock|unlock|slowmode|antinuke|antinuke-notify|antinuke-whitelist|automod|roleall|dm|dmall)$/.test(name)) return ZOYA_EMOJI.moderation;
+  if (/^(invite|team|giveaway)$/.test(name)) return ZOYA_EMOJI.invite;
+  if (/^(make|ai)$/.test(name)) return ZOYA_EMOJI.image;
+  if (/^ping$/.test(name)) return ZOYA_EMOJI.ping;
+  if (/^(status|server)$/.test(name)) return ZOYA_EMOJI.online;
+  if (/^(offline|maintenance)$/.test(name)) return ZOYA_EMOJI.warning;
+  if (/^logs$/.test(name)) return ZOYA_EMOJI.settings;
+  if (/^(announce|announcement)$/.test(name)) return ZOYA_EMOJI.youtube;
+  if (/^(help|rules|guideline)$/.test(name)) return ZOYA_EMOJI.info;
+  return null;
+}
+
+function zoyaReplyEmoji(text, command) {
+  const commandEmoji = zoyaCommandEmoji(command);
+  if (commandEmoji) return commandEmoji;
   const value = String(text || "").toLowerCase();
   if (/minecraft|mcstatus|server ip|player|java server/.test(value)) return ZOYA_EMOJI.minecraft;
   if (/youtube|video alert|live alert/.test(value)) return ZOYA_EMOJI.youtube;
@@ -997,20 +1019,19 @@ function zoyaReplyEmoji(text) {
   if (/ticket|support/.test(value)) return ZOYA_EMOJI.ticket;
   if (/welcome|member joined|autorole/.test(value)) return ZOYA_EMOJI.welcome;
   if (/moderation|warn|kick|ban|timeout|purge|antinuke|automod|permission/.test(value)) return ZOYA_EMOJI.moderation;
-  if (/invite|leaderboard|rank|team|points/.test(value)) return ZOYA_EMOJI.invite;
+  if (/invite|leaderboard|rank|team|points|giveaway/.test(value)) return ZOYA_EMOJI.invite;
   if (/image|generated|prompt|ai/.test(value)) return ZOYA_EMOJI.image;
   if (/ping|latency|websocket/.test(value)) return ZOYA_EMOJI.ping;
   if (/error|failed|cannot|could not|invalid|denied|unavailable|not configured/.test(value)) return ZOYA_EMOJI.error;
   if (/success|enabled|saved|created|removed|completed|connected|activated|configured/.test(value)) return ZOYA_EMOJI.success;
   if (/status|online|offline|maintenance|downtime/.test(value)) return ZOYA_EMOJI.online;
-  if (/setup|configure|settings|channel/.test(value)) return ZOYA_EMOJI.settings;
+  if (/setup|configure|settings|channel|logs/.test(value)) return ZOYA_EMOJI.settings;
   if (/help|guide|rules|information|server info/.test(value)) return ZOYA_EMOJI.info;
   return ZOYA_EMOJI.brand;
 }
 
-// Normalize command embed titles so every prefix/slash response uses the
-// correct feature emoji, even when an older command supplied a mismatched one.
-function decorateZoyaEmbeds(payload) {
+// Apply the feature emoji consistently to every embed returned by a command.
+function decorateZoyaEmbeds(payload, command) {
   if (!payload || typeof payload !== "object" || !Array.isArray(payload.embeds) || !payload.embeds.length) return payload;
   const embeds = payload.embeds.map(item => {
     try {
@@ -1018,8 +1039,8 @@ function decorateZoyaEmbeds(payload) {
       const title = String(builder.data?.title || "").trim();
       if (!title) return builder;
       const body = String(builder.data?.description || "");
-      const emoji = zoyaReplyEmoji(title + " " + body);
-      const cleanTitle = title.replace(/^(?:<a?:[a-zA-Z0-9_]+:\\d+>|[🏓✅❌⚠️🎵🎮📢💎])\\s*/u, "").trim();
+      const emoji = zoyaReplyEmoji(title + " " + body, command);
+      const cleanTitle = title.replace(/^(?:(?:<a?:[a-zA-Z0-9_]+:\\d+>|[🏓✅❌⚠️🎵🎮📢💎])\\s*)+/u, "").trim();
       builder.setTitle(emoji + " " + cleanTitle);
       return builder;
     } catch (_) { return item; }
@@ -1669,7 +1690,7 @@ client.on("messageCreate", async message => {
       const { content, ...rest } = payload;
       return originalMessageReply({ ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] });
     }
-    return originalMessageReply(decorateZoyaEmbeds(payload));
+    return originalMessageReply(decorateZoyaEmbeds(payload, command));
   };
   if (!message.channel.__zoyaEmbedSendWrapped) {
     const originalChannelSend = message.channel.send.bind(message.channel);
@@ -1679,7 +1700,7 @@ client.on("messageCreate", async message => {
         const { content, ...rest } = payload;
         return originalChannelSend({ ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] });
       }
-      return originalChannelSend(decorateZoyaEmbeds(payload));
+      return originalChannelSend(decorateZoyaEmbeds(payload, command));
     };
     message.channel.__zoyaEmbedSendWrapped = true;
   }
@@ -3154,7 +3175,7 @@ client.on("interactionCreate", async interaction => {
         const { content, ...rest } = payload;
         return { ...rest, embeds: [embed(zoyaReplyEmoji(content) + " Zoya Bot", content)] };
       }
-      return decorateZoyaEmbeds(payload);
+      return decorateZoyaEmbeds(payload, interaction.commandName);
     };
     interaction.reply = payload => originalReply(asZoyaEmbed(payload));
     interaction.editReply = payload => originalEditReply(asZoyaEmbed(payload));
