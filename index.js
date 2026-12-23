@@ -1691,6 +1691,7 @@ client.on("messageCreate", async message => {
         commands: [
           ["!help", "Open this interactive command guide."],
           ["!ping", "Check bot connection and WebSocket latency."]
+          ,["!announce [#channel] | title | message | colour", "Send a custom announcement. Manage Server required."]
         ]
       },
       {
@@ -2008,6 +2009,28 @@ client.on("messageCreate", async message => {
       return message.reply({ embeds: [embed("<:green_check:1581300414131867779> Status channel saved", "Status channel: " + target + "\nNow run `!status on` to post and refresh the live status embed.")] });
     }
     return message.reply({ embeds: [embed("<a:config:1581298831260254241>️ Bot Status Setup", "Use `!status #channel`, `!status on`, or `!status off`.")] });
+  }
+
+  if (command === "!announce") {
+    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return message.reply("Manage Server permission required.");
+    const parts = message.content.slice(command.length).trim().split("|").map(v => v.trim());
+    let target = message.mentions.channels.first() || message.channel;
+    if (parts[0] && /^<#\\d+>$/.test(parts[0])) parts.shift();
+    const title = parts[0] || "";
+    const body = parts[1] || "";
+    const colorText = (parts[2] || "7C4DFF").replace(/^#/, "");
+    const everyone = /(?:^|\\s)@everyone(?:\\s|$)/i.test(message.content);
+    if (!title || !body) return message.reply("Usage: `!announce [#channel] | TITLE | MESSAGE | HEXCOLOUR`");
+    if (!/^[0-9a-f]{6}$/i.test(colorText)) return message.reply("Use a valid six-digit hex colour, e.g. 7C4DFF.");
+    if (everyone && !message.member.permissions.has(PermissionsBitField.Flags.MentionEveryone)) return message.reply("Mention Everyone permission is required to use @everyone.");
+    const announcement = new EmbedBuilder().setColor(parseInt(colorText, 16)).setTitle(title.slice(0, 256)).setDescription(body.slice(0, 4000)).setFooter({ text: "ZOYA Bot • Official Announcement" }).setTimestamp();
+    try {
+      await target.send({ content: everyone ? "@everyone" : undefined, embeds: [announcement], allowedMentions: everyone ? { parse: ["everyone"] } : { parse: [] } });
+      return message.reply("Announcement successfully sent to " + target + ".");
+    } catch (error) {
+      console.error("[ANNOUNCE]", error);
+      return message.reply("Could not send announcement. Check ZOYA's channel permissions.");
+    }
   }
 
   if (command === "!ping") {
@@ -2626,6 +2649,7 @@ const commands = [
         .addSubcommand(sc => sc.setName("preview").setDescription("Preview the welcome embed"))
         .addSubcommand(sc => sc.setName("reset").setDescription("Restore luxury welcome defaults")),
       new SlashCommandBuilder().setName("logs").setDescription("Configure server logs").addSubcommand(sc => sc.setName("setup").setDescription("Create automatic log category and channels")).addSubcommand(sc => sc.setName("on").setDescription("Enable logs")).addSubcommand(sc => sc.setName("off").setDescription("Disable logs")).addSubcommand(sc => sc.setName("channel").setDescription("Set log channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))),
+      new SlashCommandBuilder().setName("announce").setDescription("Send a custom server announcement").addChannelOption(o => o.setName("channel").setDescription("Destination text channel").setRequired(true)).addStringOption(o => o.setName("title").setDescription("Announcement title").setRequired(true).setMaxLength(256)).addStringOption(o => o.setName("message").setDescription("Announcement message").setRequired(true).setMaxLength(4000)).addStringOption(o => o.setName("color").setDescription("Hex colour, e.g. 7C4DFF").setMaxLength(7)).addBooleanOption(o => o.setName("everyone").setDescription("Mention @everyone")),
       new SlashCommandBuilder().setName("purge").setDescription("Delete recent messages").addIntegerOption(o => o.setName("amount").setDescription("1 to 500").setMinValue(1).setMaxValue(500).setRequired(true)),
       new SlashCommandBuilder().setName("music").setDescription("Control music").addSubcommand(sc => sc.setName("play").setDescription("Play a song or URL").addStringOption(o => o.setName("query").setDescription("Song or URL").setRequired(true))).addSubcommand(sc => sc.setName("pause").setDescription("Pause")).addSubcommand(sc => sc.setName("resume").setDescription("Resume")).addSubcommand(sc => sc.setName("skip").setDescription("Skip")).addSubcommand(sc => sc.setName("stop").setDescription("Stop and clear queue")).addSubcommand(sc => sc.setName("queue").setDescription("Show queue")).addSubcommand(sc => sc.setName("nowplaying").setDescription("Show current track")).addSubcommand(sc => sc.setName("shuffle").setDescription("Shuffle queue")).addSubcommand(sc => sc.setName("loop").setDescription("Set loop mode").addStringOption(o => o.setName("mode").setDescription("off, track, or queue").setRequired(true).addChoices({name:"off",value:"off"},{name:"track",value:"track"},{name:"queue",value:"queue"}))).addSubcommand(sc => sc.setName("volume").setDescription("Set volume").addIntegerOption(o => o.setName("level").setDescription("0 to 100").setMinValue(0).setMaxValue(100).setRequired(true)))
     ].map(c => c.toJSON());
@@ -2734,6 +2758,25 @@ client.on("interactionCreate", async interaction => {
 
   if (!interaction.isChatInputCommand()) return;
   const guild = interaction.guild, member = interaction.member, command = interaction.commandName;
+  if (command === "announce") {
+    if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return interaction.reply({ content: "Manage Server permission required.", ephemeral: true });
+    const channel = interaction.options.getChannel("channel", true);
+    if (!channel.isTextBased() || !channel.isSendable()) return interaction.reply({ content: "Choose a sendable text channel.", ephemeral: true });
+    const title = interaction.options.getString("title", true);
+    const body = interaction.options.getString("message", true);
+    const rawColor = (interaction.options.getString("color") || "7C4DFF").replace(/^#/, "");
+    if (!/^[0-9a-f]{6}$/i.test(rawColor)) return interaction.reply({ content: "Use a valid six-digit hex colour, e.g. 7C4DFF.", ephemeral: true });
+    const everyone = interaction.options.getBoolean("everyone") || false;
+    if (everyone && !member.permissions.has(PermissionsBitField.Flags.MentionEveryone)) return interaction.reply({ content: "Mention Everyone permission is required to use @everyone.", ephemeral: true });
+    const announcement = new EmbedBuilder().setColor(parseInt(rawColor, 16)).setTitle(title).setDescription(body).setFooter({ text: "ZOYA Bot • Official Announcement" }).setTimestamp();
+    try {
+      await channel.send({ content: everyone ? "@everyone" : undefined, embeds: [announcement], allowedMentions: everyone ? { parse: ["everyone"] } : { parse: [] } });
+      return interaction.reply({ content: "Announcement successfully sent to " + channel + ".", ephemeral: true });
+    } catch (error) {
+      console.error("[ANNOUNCE]", error);
+      return interaction.reply({ content: "Could not send the announcement. Check ZOYA's View Channel, Send Messages and Embed Links permissions.", ephemeral: true });
+    }
+  }
   if (command === "guideline") {
     const guidelineEmbed = zoyaEmbed(new EmbedBuilder())
       .setColor(0x7C4DFF)
