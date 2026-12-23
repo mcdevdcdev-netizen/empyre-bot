@@ -3170,7 +3170,7 @@ const commands = [
       new SlashCommandBuilder().setName("logs").setDescription("Configure server logs").addSubcommand(sc => sc.setName("setup").setDescription("Create automatic log category and channels")).addSubcommand(sc => sc.setName("on").setDescription("Enable logs")).addSubcommand(sc => sc.setName("off").setDescription("Disable logs")).addSubcommand(sc => sc.setName("channel").setDescription("Set log channel").addChannelOption(o => o.setName("channel").setDescription("Text channel").setRequired(true))),
       new SlashCommandBuilder().setName("announce").setDescription("Send a custom server announcement").addChannelOption(o => o.setName("channel").setDescription("Destination text channel").setRequired(true)).addStringOption(o => o.setName("title").setDescription("Announcement title").setRequired(true).setMaxLength(256)).addStringOption(o => o.setName("message").setDescription("Announcement message").setRequired(true).setMaxLength(4000)).addStringOption(o => o.setName("color").setDescription("Hex colour, e.g. 7C4DFF").setMaxLength(7)).addBooleanOption(o => o.setName("everyone").setDescription("Mention @everyone")),
       new SlashCommandBuilder().setName("purge").setDescription("Delete recent messages").addIntegerOption(o => o.setName("amount").setDescription("1 to 500").setMinValue(1).setMaxValue(500).setRequired(true)),
-      new SlashCommandBuilder().setName("music").setDescription("Control music").addSubcommand(sc => sc.setName("play").setDescription("Play a song or URL").addStringOption(o => o.setName("query").setDescription("Song or URL").setRequired(true))).addSubcommand(sc => sc.setName("pause").setDescription("Pause")).addSubcommand(sc => sc.setName("resume").setDescription("Resume")).addSubcommand(sc => sc.setName("skip").setDescription("Skip")).addSubcommand(sc => sc.setName("stop").setDescription("Stop and clear queue")).addSubcommand(sc => sc.setName("queue").setDescription("Show queue")).addSubcommand(sc => sc.setName("nowplaying").setDescription("Show current track")).addSubcommand(sc => sc.setName("shuffle").setDescription("Shuffle queue")).addSubcommand(sc => sc.setName("loop").setDescription("Set loop mode").addStringOption(o => o.setName("mode").setDescription("off, track, or queue").setRequired(true).addChoices({name:"off",value:"off"},{name:"track",value:"track"},{name:"queue",value:"queue"}))).addSubcommand(sc => sc.setName("volume").setDescription("Set volume").addIntegerOption(o => o.setName("level").setDescription("0 to 100").setMinValue(0).setMaxValue(100).setRequired(true))),
+      new SlashCommandBuilder().setName("play").setDescription("Play a song or music URL").addStringOption(o => o.setName("query").setDescription("Song name or music URL").setRequired(true)),
       new SlashCommandBuilder().setName("giveaway").setDescription("Create and manage custom giveaways")
         .addSubcommand(sc => sc.setName("start").setDescription("Start a giveaway")
           .addStringOption(o => o.setName("duration").setDescription("Duration such as 30m, 2h, or 1d (max 30d)").setRequired(true))
@@ -3471,7 +3471,7 @@ client.on("interactionCreate", async interaction => {
         "`/antinuke`, `!antinuke` — Server-owner Anti-Nuke control\n" +
         "`/antinuke-notify`, `!antinuke-notify` — Configure attack alerts\n`/antinuke-whitelist`, `!antinuke-whitelist` — Manage trusted users\n\n" +
         "**<a:minecreft:1581298392271691919> MUSIC & VOICE**\n" +
-        "`/music`, `!music` — Play, pause, resume, skip, stop, queue, shuffle, loop and volume\n" +
+        "`/play`, `!music` — Play, pause, resume, skip, stop, queue, shuffle, loop and volume\n" +
         "`/afkvc`, `!afkvc` — Configure persistent AFK voice connection\n\n" +
         "**<:discord:1581994416183181372> COMMUNITY**\n" +
         "`/giveaway ...`, `!giveaway ...` — Start and manage giveaways\n" +
@@ -3939,37 +3939,26 @@ client.on("interactionCreate", async interaction => {
     sendLog(guild,"Moderation • Messages purged","**Moderator:** "+interaction.user.tag+"\n**Channel:** "+interaction.channel+"\n**Messages deleted:** "+removed);
     return interaction.editReply("Purge completed. Deleted "+removed+" messages.");
   }
-  if (command === "music") {
-    const sub=interaction.options.getSubcommand(),gid=guild.id,voice=member.voice?.channel;let player=client.lavalink.getPlayer(gid);
-    if(sub==="play"){
-      const query=interaction.options.getString("query",true).trim();
-      if(!voice)return interaction.reply({content:"Join a voice channel first.",ephemeral:true});
-      if(!voice.joinable||!voice.speakable)return interaction.reply({content:"I need Connect and Speak permissions.",ephemeral:true});
-      if(!client.lavalink.useable)return interaction.reply({content:"Lavalink is not connected yet.",ephemeral:true});
-      await interaction.deferReply();
-      try {
-        player=player||client.lavalink.createPlayer({guildId:gid,voiceChannelId:voice.id,textChannelId:interaction.channelId,selfDeaf:true,selfMute:false,volume:musicVolumes.get(gid)??DEFAULT_MUSIC_VOLUME});
-        if(player.voiceChannelId!==voice.id)await player.changeVoiceState({voiceChannelId:voice.id});
-        await player.connect();
-        const result=await resolveMusicRequest(player,query,interaction.user);
-        if(!result?.tracks?.length)return interaction.editReply("No playable music found. No enabled source returned tracks.");
-        const queued=await enqueueMusicResult(player,result,interaction.user);
-        return interaction.editReply("**"+queued.title+"** added. "+(result.tracks.length>1||result.loadType==="playlist"?"Tracks added: "+queued.added+" (maximum 100 per request). ":"")+(queued.started?"Connecting to audio source.":""));
-      } catch(error) {
-        console.error("[SLASH MUSIC]",error);
-        return interaction.editReply("Music error: "+(error.message||"Could not play."));
-      }
+  if (command === "play") {
+    const gid = guild.id, voice = member.voice?.channel;
+    const query = interaction.options.getString("query", true).trim();
+    if (!voice) return interaction.reply({ content: "Join a voice channel first.", ephemeral: true });
+    if (!voice.joinable || !voice.speakable) return interaction.reply({ content: "I need Connect and Speak permissions.", ephemeral: true });
+    if (!client.lavalink.useable) return interaction.reply({ content: "Lavalink is not connected yet.", ephemeral: true });
+    await interaction.deferReply();
+    try {
+      let player = client.lavalink.getPlayer(gid);
+      player = player || client.lavalink.createPlayer({ guildId: gid, voiceChannelId: voice.id, textChannelId: interaction.channelId, selfDeaf: true, selfMute: false, volume: musicVolumes.get(gid) ?? DEFAULT_MUSIC_VOLUME });
+      if (player.voiceChannelId !== voice.id) await player.changeVoiceState({ voiceChannelId: voice.id });
+      await player.connect();
+      const result = await resolveMusicRequest(player, query, interaction.user);
+      if (!result?.tracks?.length) return interaction.editReply("No playable music found. No enabled source returned tracks.");
+      const queued = await enqueueMusicResult(player, result, interaction.user);
+      return interaction.editReply("**" + queued.title + "** added. " + (result.tracks.length > 1 || result.loadType === "playlist" ? "Tracks added: " + queued.added + " (maximum 100 per request). " : "") + (queued.started ? "Connecting to audio source." : ""));
+    } catch (error) {
+      console.error("[SLASH PLAY]", error);
+      return interaction.editReply("Music error: " + (error.message || "Could not play."));
     }
-    if(!player)return interaction.reply({content:"Nothing is playing. Use /music play.",ephemeral:true});
-    if(sub==="pause"){if(!player.playing)return interaction.reply({content:"Nothing is playing.",ephemeral:true});await player.pause();return interaction.reply("Playback paused.");}
-    if(sub==="resume"){if(!player.paused)return interaction.reply({content:"Playback is not paused.",ephemeral:true});await player.resume();return interaction.reply("Playback resumed.");}
-    if(sub==="skip"){if(!player.queue.current)return interaction.reply({content:"Nothing is playing.",ephemeral:true});await player.skip();return interaction.reply("Skipped current track.");}
-    if(sub==="stop"){await player.stopPlaying(true,false);await player.disconnect();return interaction.reply("Playback stopped and queue cleared.");}
-    if(sub==="queue"){const now=player.queue.current?.info?.title||"Nothing playing",up=(player.queue.tracks||[]).slice(0,10).map((t,i)=>(i+1)+". "+(t.info?.title||"Unknown")).join("\n");return interaction.reply({embeds:[embed("Music Queue","**Now Playing:** "+now+(up?"\n\n**Up Next:**\n"+up:"\nQueue is empty."))]});}
-    if(sub==="nowplaying")return interaction.reply({embeds:[embed("Now Playing",player.queue.current?.info?.title||"Nothing is playing.")]});
-    if(sub==="shuffle"){if(!Array.isArray(player.queue.tracks)||player.queue.tracks.length<2)return interaction.reply({content:"Add at least two tracks first.",ephemeral:true});if(typeof player.queue.shuffle!=="function")return interaction.reply({content:"Shuffle unavailable.",ephemeral:true});await player.queue.shuffle();return interaction.reply("Queue shuffled.");}
-    if(sub==="loop"){const mode=interaction.options.getString("mode",true);player.setRepeatMode(mode);return interaction.reply("Loop mode: "+mode);}
-    if(sub==="volume"){const v=interaction.options.getInteger("level",true);musicVolumes.set(gid,v);await player.setVolume(v);return interaction.reply("Volume set to "+v+"%.");}
   }
   return;
 
