@@ -62,13 +62,13 @@ function isPremiumGuild(guildId) { return premiumServers.has(String(guildId)); }
 const topggVoteCache = new Map();
 const premiumNoticeCooldowns = new Map();
 const PREMIUM_FEATURE_COMMANDS = new Map([
-  ["!ai", "AI Chat"], ["!make", "AI Image Generator"], ["!automod", "AutoMod"],
+  ["!make", "AI Image Generator"], ["!automod", "AutoMod"],
   ["!antinuke", "Anti-Nuke"], ["!antinuke-notify", "Anti-Nuke"],
   ["!antinuke-whitelist", "Anti-Nuke"], ["!white", "Anti-Nuke"], ["!e", "Anti-Nuke"],
   ["!invite", "Invite Tracking"]
 ]);
 const PREMIUM_SLASH_COMMANDS = new Map([
-  ["ai", "AI Chat"], ["make", "AI Image Generator"], ["automod", "AutoMod"],
+  ["make", "AI Image Generator"], ["automod", "AutoMod"],
   ["antinuke", "Anti-Nuke"], ["antinuke-notify", "Anti-Nuke"],
   ["antinuke-whitelist", "Anti-Nuke"], ["invite", "Invite Tracking"]
 ]);
@@ -225,7 +225,43 @@ const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY
 });
 
+const AI_DATA_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH || "/data";
+try { fs.mkdirSync(AI_DATA_DIR, { recursive: true }); } catch (_) {}
+const AI_SETTINGS_FILE = path.join(AI_DATA_DIR, "ai-chat-settings.json");
 const aiEnabled = new Set();
+try {
+  const savedAISettings = JSON.parse(fs.readFileSync(AI_SETTINGS_FILE, "utf8"));
+  for (const guildId of Array.isArray(savedAISettings.enabledGuilds) ? savedAISettings.enabledGuilds : []) {
+    if (/^\d{17,20}$/.test(String(guildId))) aiEnabled.add(String(guildId));
+  }
+} catch (_) {}
+function saveAISettings() {
+  fs.mkdirSync(AI_DATA_DIR, { recursive: true });
+  fs.writeFileSync(AI_SETTINGS_FILE, JSON.stringify({ enabledGuilds: [...aiEnabled] }, null, 2));
+}
+async function generateAIText(prompt, model = process.env.GEMINI_MODEL || "gemini-3.8-flash") {
+  if (!process.env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is missing in Railway Variables.");
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const result = await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: { maxOutputTokens: 1200, temperature: 0.7 }
+      });
+      return String(result.text || "").trim();
+    } catch (error) {
+      lastError = error;
+      const status = Number(error?.status || error?.code || error?.cause?.status || 0);
+      const detail = String(error?.message || error || "");
+      const retryable = [408, 429, 500, 502, 503, 504].includes(status) ||
+        /timeout|timed out|temporar|ECONNRESET|ETIMEDOUT|fetch failed|overloaded|unavailable/i.test(detail);
+      if (!retryable || attempt === 2) break;
+      await new Promise(resolve => setTimeout(resolve, 900 * (attempt + 1)));
+    }
+  }
+  throw lastError || new Error("Gemini did not return a response.");
+}
 const aiConversations = new Map();
 const aiPausedUsers = new Set();
 const aiRequestVersions = new Map();
@@ -492,14 +528,14 @@ async function runTicketAgent(message, category, requestVersion) {
     "Latest member message: " + message.content
   ].join("\n\n");
   await message.channel.sendTyping().catch(() => {});
-  const result = await ai.models.generateContent({ model: process.env.TICKET_AGENT_MODEL || process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", contents: prompt });
+  const answer = await generateAIText(prompt, process.env.TICKET_AGENT_MODEL || process.env.GEMINI_MODEL || "gemini-3.8-flash");
   if (ticketAgentPaused.has(channelId) || ticketAgentVersions.get(channelId) !== requestVersion) return;
-  const answer = String(result.text || "I couldn't prepare a useful reply. A support staff member can help with this.").trim();
+  const finalAnswer = answer || "I couldn't prepare a useful reply. A support staff member can help with this.";
   if (!answer) return;
   history.push({ role: "member", text: message.content.slice(0, 2500) });
-  history.push({ role: "agent", text: answer.slice(0, 4500) });
+  history.push({ role: "agent", text: finalAnswer.slice(0, 4500) });
   ticketAgentConversations.set(channelId, history.slice(-12));
-  const chunks = answer.match(/[\\s\\S]{1,1850}/g) || [answer];
+  const chunks = finalAnswer.match(/[\\s\\S]{1,1850}/g) || [finalAnswer];
   for (const chunk of chunks) {
     if (ticketAgentPaused.has(channelId) || ticketAgentVersions.get(channelId) !== requestVersion) return;
     await message.channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya AI Ticket Agent", chunk)] });
@@ -2160,11 +2196,14 @@ client.on("messageCreate", async message => {
 
     if (args[1] === "on") {
       aiEnabled.add(message.guild.id);
-      return message.reply("AI chat enabled.");
+      try { saveAISettings(); }
+      catch (error) { aiEnabled.delete(message.guild.id); console.error("[AI CHAT] Settings save failed:", error); return message.reply("Could not save AI settings. Check Railway /data storage."); }
+      return message.reply("AI chat enabled and saved. It will stay enabled after restarts.");
     }
 
     if (args[1] === "off") {
       aiEnabled.delete(message.guild.id);
+      try { saveAISettings(); } catch (error) { console.error("[AI CHAT] Settings save failed:", error); }
       for (const key of [...aiConversations.keys()]) if (key.startsWith(message.guild.id + ":")) aiConversations.delete(key);
       for (const key of [...aiPausedUsers]) if (key.startsWith(message.guild.id + ":")) aiPausedUsers.delete(key);
       return message.reply("AI chat disabled and server conversation context cleared.");
@@ -2611,9 +2650,8 @@ client.on("messageCreate", async message => {
   ].join("\n");
   try {
     await message.channel.sendTyping();
-    const result = await ai.models.generateContent({ model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", contents: prompt });
+    const answer = await generateAIText(prompt);
     if (aiPausedUsers.has(userKey) || aiRequestVersions.get(userKey) !== version || !aiEnabled.has(message.guild.id)) return;
-    const answer = String(result.text || "I could not generate a response. Please try again.").trim();
     if (!answer) return;
     history.push({ role: "user", text: message.content.slice(0, 3000) });
     history.push({ role: "model", text: answer.slice(0, 5000) });
@@ -3020,8 +3058,15 @@ client.on("interactionCreate", async interaction => {
 
   if (command === "ai") {
     if (!member.permissions.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({content:"Administrator permission required.",ephemeral:true});
-    const action=interaction.options.getString("action",true); if(action==="on") aiEnabled.add(guild.id); else aiEnabled.delete(guild.id);
-    return interaction.reply({content:"AI chat "+(action==="on"?"enabled.":"disabled."),ephemeral:true});
+    const action=interaction.options.getString("action",true);
+    if (action === "on") aiEnabled.add(guild.id); else aiEnabled.delete(guild.id);
+    try { saveAISettings(); }
+    catch (error) {
+      if (action === "on") aiEnabled.delete(guild.id); else aiEnabled.add(guild.id);
+      console.error("[AI CHAT] Slash settings save failed:", error);
+      return interaction.reply({content:"Could not save AI settings. Check Railway /data storage.",ephemeral:true});
+    }
+    return interaction.reply({content:"AI chat "+(action==="on"?"enabled and saved.":"disabled and saved."),ephemeral:true});
   }
 
   if (command === "status") {
