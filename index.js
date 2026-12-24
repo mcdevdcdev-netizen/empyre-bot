@@ -1,6 +1,7 @@
 const {
   Client,
   GatewayIntentBits,
+  Partials,
   ChannelType,
   PermissionsBitField,
   AuditLogEvent,
@@ -257,7 +258,8 @@ const client = new Client({
     GatewayIntentBits.GuildModeration,
     GatewayIntentBits.GuildInvites,
     GatewayIntentBits.GuildEmojisAndStickers
-  ]
+  ],
+  partials: [Partials.Channel]
 });
 
 client.on("messageDelete", deletedMessage => {
