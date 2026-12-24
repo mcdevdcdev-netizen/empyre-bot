@@ -1776,11 +1776,17 @@ client.on("inviteDelete", invite => sendLog(invite.guild, "<:statusdown:15819983
 client.on("webhooksUpdate", channel => sendLog(channel.guild, "<a:config:1581298831260254241> Webhooks updated", "**Channel:** " + channel + " (" + channel.id + ")"));
 
 client.on("messageCreate", async message => {
-  if (message.author.bot) return;
+  if (message.author.id === client.user.id) return;
 
-  // Public ZOYA girlfriend-style AI chat in DMs. No server toggle required.
+  // Public ZOYA AI chat in DMs. Human users can chat freely; other bots get
+  // one reply per bot account per process to prevent endless bot-to-bot loops.
   if (!message.guild) {
     if (!message.channel.isDMBased() || !message.content?.trim()) return;
+    if (message.author.bot) {
+      if (!globalThis.__zoyaDmBotReplied) globalThis.__zoyaDmBotReplied = new Set();
+      if (globalThis.__zoyaDmBotReplied.has(message.author.id)) return;
+      globalThis.__zoyaDmBotReplied.add(message.author.id);
+    }
     if (!process.env.GEMINI_API_KEY) {
       return message.channel.send("I'm having trouble connecting right now. Please try again later.").catch(() => {});
     }
