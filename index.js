@@ -462,10 +462,10 @@ client.lavalink.on("debug", (eventKey, eventData) => console.log("[LAVALINK DEBU
 // No external yt-dlp binary/proxy required; use Lavalink native source plugins.
 
 // Google Gemini REST API client. Uses the GEMINI_API_KEY already configured in Railway.
-async function generateAIText(prompt, model = process.env.GEMINI_MODEL || "gemini-2.5-flash") {
+async function generateAIText(prompt, model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite") {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY is missing in Railway Variables.");
-  const selectedModel = String(model || process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+  const selectedModel = String(model || process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
   const timeoutMs = Math.max(5000, Number(process.env.AI_REQUEST_TIMEOUT_SECONDS || 18) * 1000);
   let lastError;
   // One quick retry for temporary rate-limit/server/network failures.
