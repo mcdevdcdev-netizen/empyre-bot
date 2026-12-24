@@ -50,7 +50,6 @@ function persistentFile(name) {
 }
 
 
-const { GoogleGenAI } = require("@google/genai");
 const { handleTeamCommand, handleTeamInteraction, trackTeamMessage } = require("./team-system");
 const { handleGiveawayCommand, handleGiveawayInteraction, handleGiveawayButton, restoreGiveaways } = require("./giveaway-system");
 const { createDashboardServer } = require("./dashboard-server");
@@ -462,46 +461,54 @@ client.lavalink.on("debug", (eventKey, eventData) => console.log("[LAVALINK DEBU
 
 // No external yt-dlp binary/proxy required; use Lavalink native source plugins.
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY
-});
-
-const AI_DATA_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH || "/data";
-try { fs.mkdirSync(AI_DATA_DIR, { recursive: true }); } catch (_) {}
-const AI_SETTINGS_FILE = path.join(AI_DATA_DIR, "ai-chat-settings.json");
-const aiEnabled = new Set();
-try {
-  const savedAISettings = JSON.parse(fs.readFileSync(AI_SETTINGS_FILE, "utf8"));
-  for (const guildId of Array.isArray(savedAISettings.enabledGuilds) ? savedAISettings.enabledGuilds : []) {
-    if (/^\d{17,20}$/.test(String(guildId))) aiEnabled.add(String(guildId));
-  }
-} catch (_) {}
-function saveAISettings() {
-  fs.mkdirSync(AI_DATA_DIR, { recursive: true });
-  fs.writeFileSync(AI_SETTINGS_FILE, JSON.stringify({ enabledGuilds: [...aiEnabled] }, null, 2));
-}
-async function generateAIText(prompt, model = process.env.GEMINI_MODEL || "gemini-3.8-flash") {
-  if (!process.env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is missing in Railway Variables.");
+// Groq OpenAI-compatible Chat Completions client. No extra SDK dependency is required.
+async function generateAIText(prompt, model = process.env.GROQ_MODEL || "openai/gpt-oss-120b") {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new Error("GROQ_API_KEY is missing in Railway Variables.");
+  const timeoutMs = Math.max(5000, Number(process.env.AI_REQUEST_TIMEOUT_SECONDS || 20) * 1000);
   let lastError;
   for (let attempt = 0; attempt < 3; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const result = await ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: { maxOutputTokens: 1200, temperature: 0.7 }
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + apiKey,
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify({
+          model: model || process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+          messages: [{ role: "user", content: String(prompt || "") }],
+          max_tokens: 1200,
+          temperature: 0.7
+        }),
+        signal: controller.signal
       });
-      return String(result.text || "").trim();
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = payload?.error?.message || payload?.message || ("HTTP " + response.status);
+        const error = new Error("Groq API error (" + response.status + "): " + String(detail).slice(0, 500));
+        error.status = response.status;
+        throw error;
+      }
+      const answer = payload?.choices?.[0]?.message?.content;
+      if (typeof answer !== "string" || !answer.trim()) throw new Error("Groq returned an empty response.");
+      return answer.trim();
     } catch (error) {
       lastError = error;
-      const status = Number(error?.status || error?.code || error?.cause?.status || 0);
+      const status = Number(error?.status || 0);
       const detail = String(error?.message || error || "");
       const retryable = [408, 429, 500, 502, 503, 504].includes(status) ||
-        /timeout|timed out|temporar|ECONNRESET|ETIMEDOUT|fetch failed|overloaded|unavailable/i.test(detail);
+        /timeout|timed out|temporar|ECONNRESET|ETIMEDOUT|fetch failed|overloaded|unavailable|aborted/i.test(detail);
       if (!retryable || attempt === 2) break;
       await new Promise(resolve => setTimeout(resolve, 900 * (attempt + 1)));
+    } finally {
+      clearTimeout(timer);
     }
   }
-  throw lastError || new Error("Gemini did not return a response.");
+  throw lastError || new Error("Groq did not return a response.");
 }
 const aiConversations = new Map();
 const aiPausedUsers = new Set();
@@ -769,7 +776,7 @@ async function runTicketAgent(message, category, requestVersion) {
     "Latest member message: " + message.content
   ].join("\n\n");
   await message.channel.sendTyping().catch(() => {});
-  const answer = await generateAIText(prompt, process.env.TICKET_AGENT_MODEL || process.env.GEMINI_MODEL || "gemini-3.8-flash");
+  const answer = await generateAIText(prompt, process.env.TICKET_AGENT_MODEL || process.env.GROQ_MODEL || "openai/gpt-oss-120b");
   if (ticketAgentPaused.has(channelId) || ticketAgentVersions.get(channelId) !== requestVersion) return;
   const finalAnswer = answer || "I couldn't prepare a useful reply. A support staff member can help with this.";
   if (!answer) return;
