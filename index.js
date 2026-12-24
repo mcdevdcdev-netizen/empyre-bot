@@ -2244,6 +2244,44 @@ client.on("messageCreate", async message => {
     return status.edit({ embeds:[embed("DM broadcast finished","**Eligible members:** "+targets.length+"\n**Delivered:** "+sent+"\n**Could not deliver:** "+failed)] });
   }
 
+  // Owner-only mass kick with an explicit confirmation step.
+  if (command === "!kick" && (args[1] || "").toLowerCase() === "all") {
+    if (message.author.id !== BOT_OWNER_ID) return message.reply({ embeds: [embed("Permission denied", "Only the configured ZOYA bot owner can use !kick all.")] });
+    if ((args[2] || "").toLowerCase() === "cancel") {
+      globalThis.__zoyaKickAllPending?.delete(message.guild.id);
+      return message.reply({ embeds: [embed("Mass kick cancelled", "No members were kicked.")] });
+    }
+    const botMember = message.guild.members.me || await message.guild.members.fetchMe().catch(() => null);
+    if (!botMember?.permissions.has(PermissionsBitField.Flags.KickMembers)) return message.reply({ embeds: [embed("Missing permission", "ZOYA needs Kick Members permission.")] });
+    if ((args[2] || "").toLowerCase() !== "confirm") {
+      if (!globalThis.__zoyaKickAllPending) globalThis.__zoyaKickAllPending = new Map();
+      globalThis.__zoyaKickAllPending.set(message.guild.id, { ownerId: message.author.id, channelId: message.channel.id, expiresAt: Date.now() + 60000 });
+      return message.reply({ embeds: [embed("Confirm mass kick", "This attempts to kick all eligible human members from " + message.guild.name + ". The server owner, your account, bots, and members protected by role hierarchy are skipped.\n\nType !kick all confirm within 60 seconds. Type !kick all cancel to cancel.")] });
+    }
+    const pending = globalThis.__zoyaKickAllPending?.get(message.guild.id);
+    if (!pending || pending.ownerId !== message.author.id || pending.expiresAt < Date.now() || pending.channelId !== message.channel.id) {
+      globalThis.__zoyaKickAllPending?.delete(message.guild.id);
+      return message.reply({ embeds: [embed("Confirmation expired", "Start again with !kick all in this channel.")] });
+    }
+    globalThis.__zoyaKickAllPending.delete(message.guild.id);
+    const status = await message.reply({ embeds: [embed("Mass kick started", "Fetching members and checking role hierarchy...")] });
+    try {
+      const members = await message.guild.members.fetch();
+      const targets = [...members.values()].filter(member => !member.user.bot && member.id !== message.guild.ownerId && member.id !== BOT_OWNER_ID && member.id !== client.user.id && member.kickable);
+      let kicked = 0, failed = 0;
+      for (let i = 0; i < targets.length; i += 3) {
+        const results = await Promise.allSettled(targets.slice(i, i + 3).map(member => member.kick("Mass kick requested by configured bot owner")));
+        for (const result of results) result.status === "fulfilled" ? kicked++ : failed++;
+        if (i + 3 < targets.length) await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      const skipped = members.size - targets.length;
+      sendLog(message.guild, "Mass kick completed", "**Requested by:** " + message.author.tag + "\n**Kicked:** " + kicked + "\n**Failed:** " + failed + "\n**Skipped:** " + skipped);
+      return status.edit({ embeds: [embed("Mass kick completed", "**Eligible:** " + targets.length + "\n**Kicked:** " + kicked + "\n**Failed:** " + failed + "\n**Skipped (owner, bots, or role hierarchy):** " + skipped)] });
+    } catch (error) {
+      console.error("[KICK ALL] Failed:", error);
+      return status.edit({ embeds: [embed("Mass kick failed", String(error.message || error).slice(0, 700) + "\nCheck Kick Members permission and the bot role position.")] }).catch(() => {});
+    }
+  }
   if (["!warn","!kick","!ban","!timeout","!untimeout"].includes(command)) {
     const action=command.slice(1),required=action==="ban"?PermissionsBitField.Flags.BanMembers:action==="kick"?PermissionsBitField.Flags.KickMembers:PermissionsBitField.Flags.ModerateMembers;
     if(!message.member.permissions.has(required))return message.reply("You do not have permission for this action.");
