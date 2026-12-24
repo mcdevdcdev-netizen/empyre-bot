@@ -464,6 +464,19 @@ client.lavalink.on("debug", (eventKey, eventData) => console.log("[LAVALINK DEBU
 
 // No external yt-dlp binary/proxy required; use Lavalink native source plugins.
 
+// Reject malformed Gemini outputs globally so no AI feature can send letter spam.
+function isMalformedAIText(value) {
+  const clean = String(value || "").trim();
+  if (!clean) return true;
+  const tokens = clean.toLowerCase().match(/[a-z]+/g) || [];
+  if (!tokens.length) return true;
+  const singleLetterRuns = tokens.filter(token => /^(.)\\1{0,20}$/.test(token));
+  if (tokens.length >= 3 && singleLetterRuns.length === tokens.length) return true;
+  if (tokens.length >= 4 && tokens.every(token => token === tokens[0])) return true;
+  const letters = clean.toLowerCase().replace(/[^a-z]/g, "");
+  if (letters.length >= 5 && new Set(letters).size <= 2) return true;
+  return false;
+}
 // Google Gemini REST API client. Uses the GEMINI_API_KEY already configured in Railway.
 async function generateAIText(prompt, model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite") {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -497,6 +510,10 @@ async function generateAIText(prompt, model = process.env.GEMINI_MODEL || "gemin
           .map(part => typeof part.text === "string" ? part.text : "")
           .join("\n").trim();
         if (!answer) throw new Error("Gemini returned an empty response.");
+        if (isMalformedAIText(answer)) {
+          console.error("[AI] Blocked malformed Gemini output:", answer.slice(0, 100));
+          return "Sorry, my chat glitched for a moment. Please say that again.";
+        }
         return answer;
       }
     } catch (error) {
