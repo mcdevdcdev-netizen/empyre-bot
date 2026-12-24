@@ -470,7 +470,7 @@ function isMalformedAIText(value) {
   if (!clean) return true;
   const tokens = clean.toLowerCase().match(/[a-z]+/g) || [];
   if (!tokens.length) return true;
-  const singleLetterRuns = tokens.filter(token => /^(.)\\1{0,20}$/.test(token));
+  const singleLetterRuns = tokens.filter(token => /^(.)\1{0,20}$/.test(token));
   if (tokens.length >= 3 && singleLetterRuns.length === tokens.length) return true;
   if (tokens.length >= 4 && tokens.every(token => token === tokens[0])) return true;
   const letters = clean.toLowerCase().replace(/[^a-z]/g, "");
