@@ -1818,14 +1818,27 @@ client.on("messageCreate", async message => {
       const isSpamOutput = value => {
         const clean = String(value || "").trim();
         if (!clean) return true;
-        if (/^(?:([a-z])\s*){4,}$/i.test(clean)) return true;
-        const words = clean.toLowerCase().split(/\s+/);
-        return words.length >= 4 && words.every(word => word === words[0]);
+        const tokens = clean.toLowerCase().match(/[a-z]+/g) || [];
+        if (!tokens.length) return true;
+        // Catch repeated-letter spam such as "S SSS S SS. AAAS".
+        const repeatedLetterTokens = tokens.filter(token => /^(.)\1{0,7}$/.test(token));
+        if (tokens.length >= 3 && repeatedLetterTokens.length === tokens.length) return true;
+        if (tokens.length >= 4 && tokens.every(token => token === tokens[0])) return true;
+        const letters = clean.toLowerCase().replace(/[^a-z]/g, "");
+        if (letters.length >= 6 && new Set(letters).size <= 2) return true;
+        return false;
       };
       if (isSpamOutput(answer)) {
-        answer = await generateAIText(prompt + "\nIMPORTANT: Your previous response was invalid spam. Reply with one clear, natural, relevant conversational sentence. Never output repeated letters, repeated words, or filler.");
+        console.warn("[DM AI] Rejected malformed Gemini output for user", dmKey);
+        try {
+          answer = await generateAIText(prompt + "\nReturn exactly one short, natural sentence answering the user's message. Do not repeat characters, letters, words, or filler.");
+        } catch (retryError) {
+          console.error("[DM AI] Recovery retry failed:", retryError);
+          answer = "";
+        }
       }
-      if (!answer || isSpamOutput(answer)) answer = "Sorry, my reply glitched for a moment. Tell me that again?";
+      // Never expose malformed output, even if Gemini fails twice.
+      if (!answer || isSpamOutput(answer)) answer = "Sorry, my chat glitched. Please send that once more?";
 
       history.push({ role: "user", text: message.content.slice(0, 2500) });
       history.push({ role: "model", text: answer.slice(0, 4000) });
