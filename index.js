@@ -2267,16 +2267,27 @@ client.on("messageCreate", async message => {
     const status = await message.reply({ embeds: [embed("Mass kick started", "Fetching members and checking role hierarchy...")] });
     try {
       const members = await message.guild.members.fetch();
-      const targets = [...members.values()].filter(member => !member.user.bot && member.id !== message.guild.ownerId && member.id !== BOT_OWNER_ID && member.id !== client.user.id && member.kickable);
+      const eligible = [...members.values()].filter(member =>
+        !member.user.bot &&
+        member.id !== message.guild.ownerId &&
+        member.id !== BOT_OWNER_ID &&
+        member.id !== message.author.id &&
+        member.id !== client.user.id &&
+        member.roles.highest.position < botMember.roles.highest.position &&
+        member.kickable
+      );
+      // Hard safety cap: this command can never kick more than 500 members per run.
+      const targets = eligible.slice(0, 500);
       let kicked = 0, failed = 0;
       for (let i = 0; i < targets.length; i += 3) {
-        const results = await Promise.allSettled(targets.slice(i, i + 3).map(member => member.kick("Mass kick requested by configured bot owner")));
+        const results = await Promise.allSettled(targets.slice(i, i + 3).map(member => member.kick("Mass kick requested by configured bot owner (maximum 500 per run)")));
         for (const result of results) result.status === "fulfilled" ? kicked++ : failed++;
         if (i + 3 < targets.length) await new Promise(resolve => setTimeout(resolve, 500));
       }
       const skipped = members.size - targets.length;
-      sendLog(message.guild, "Mass kick completed", "**Requested by:** " + message.author.tag + "\n**Kicked:** " + kicked + "\n**Failed:** " + failed + "\n**Skipped:** " + skipped);
-      return status.edit({ embeds: [embed("Mass kick completed", "**Eligible:** " + targets.length + "\n**Kicked:** " + kicked + "\n**Failed:** " + failed + "\n**Skipped (owner, bots, or role hierarchy):** " + skipped)] });
+      const overLimit = Math.max(0, eligible.length - targets.length);
+      sendLog(message.guild, "Mass kick completed", "**Requested by:** " + message.author.tag + "\n**Kicked:** " + kicked + "\n**Failed:** " + failed + "\n**Skipped:** " + skipped + "\n**Over 500 limit:** " + overLimit);
+      return status.edit({ embeds: [embed("Mass kick completed", "**Eligible:** " + eligible.length + "\n**Attempted (max 500):** " + targets.length + "\n**Kicked:** " + kicked + "\n**Failed:** " + failed + "\n**Skipped (owner, bots, your account, or role hierarchy):** " + skipped + "\n**Remaining due to 500 limit:** " + overLimit)] });
     } catch (error) {
       console.error("[KICK ALL] Failed:", error);
       return status.edit({ embeds: [embed("Mass kick failed", String(error.message || error).slice(0, 700) + "\nCheck Kick Members permission and the bot role position.")] }).catch(() => {});
