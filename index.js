@@ -461,54 +461,49 @@ client.lavalink.on("debug", (eventKey, eventData) => console.log("[LAVALINK DEBU
 
 // No external yt-dlp binary/proxy required; use Lavalink native source plugins.
 
-// Groq OpenAI-compatible Chat Completions client. No extra SDK dependency is required.
-async function generateAIText(prompt, model = process.env.GROQ_MODEL || "openai/gpt-oss-120b") {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) throw new Error("GROQ_API_KEY is missing in Railway Variables.");
-  const timeoutMs = Math.max(5000, Number(process.env.AI_REQUEST_TIMEOUT_SECONDS || 20) * 1000);
+// Google Gemini REST API client. Uses the GEMINI_API_KEY already configured in Railway.
+async function generateAIText(prompt, model = process.env.GEMINI_MODEL || "gemini-2.5-flash") {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY is missing in Railway Variables.");
+  const selectedModel = String(model || process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+  const timeoutMs = Math.max(5000, Number(process.env.AI_REQUEST_TIMEOUT_SECONDS || 25) * 1000);
   let lastError;
   for (let attempt = 0; attempt < 3; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(selectedModel) + ":generateContent?key=" + encodeURIComponent(apiKey), {
         method: "POST",
-        headers: {
-          "Authorization": "Bearer " + apiKey,
-          "Content-Type": "application/json",
-          "Accept": "application/json"
-        },
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify({
-          model: model || process.env.GROQ_MODEL || "openai/gpt-oss-120b",
-          messages: [{ role: "user", content: String(prompt || "") }],
-          max_tokens: 1200,
-          temperature: 0.7
+          contents: [{ role: "user", parts: [{ text: String(prompt || "") }] }],
+          generationConfig: { maxOutputTokens: 1200, temperature: 0.7 }
         }),
         signal: controller.signal
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        const detail = payload?.error?.message || payload?.message || ("HTTP " + response.status);
-        const error = new Error("Groq API error (" + response.status + "): " + String(detail).slice(0, 500));
+        const detail = payload?.error?.message || ("HTTP " + response.status);
+        const error = new Error("Gemini API error: " + detail);
         error.status = response.status;
-        throw error;
+        if ([400, 401, 403, 404].includes(response.status)) throw error;
+        lastError = error;
+      } else {
+        const answer = (payload?.candidates?.[0]?.content?.parts || [])
+          .map(part => typeof part.text === "string" ? part.text : "")
+          .join("\n").trim();
+        if (!answer) throw new Error("Gemini returned an empty response.");
+        return answer;
       }
-      const answer = payload?.choices?.[0]?.message?.content;
-      if (typeof answer !== "string" || !answer.trim()) throw new Error("Groq returned an empty response.");
-      return answer.trim();
     } catch (error) {
       lastError = error;
-      const status = Number(error?.status || 0);
-      const detail = String(error?.message || error || "");
-      const retryable = [408, 429, 500, 502, 503, 504].includes(status) ||
-        /timeout|timed out|temporar|ECONNRESET|ETIMEDOUT|fetch failed|overloaded|unavailable|aborted/i.test(detail);
-      if (!retryable || attempt === 2) break;
-      await new Promise(resolve => setTimeout(resolve, 900 * (attempt + 1)));
+      if (error?.status && [400, 401, 403, 404].includes(error.status)) throw error;
     } finally {
       clearTimeout(timer);
     }
+    if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
   }
-  throw lastError || new Error("Groq did not return a response.");
+  throw lastError || new Error("Gemini request failed.");
 }
 const aiConversations = new Map();
 const aiPausedUsers = new Set();
@@ -776,7 +771,7 @@ async function runTicketAgent(message, category, requestVersion) {
     "Latest member message: " + message.content
   ].join("\n\n");
   await message.channel.sendTyping().catch(() => {});
-  const answer = await generateAIText(prompt, process.env.TICKET_AGENT_MODEL || process.env.GROQ_MODEL || "openai/gpt-oss-120b");
+  const answer = await generateAIText(prompt, process.env.TICKET_AGENT_MODEL || process.env.GEMINI_MODEL || "gemini-2.5-flash");
   if (ticketAgentPaused.has(channelId) || ticketAgentVersions.get(channelId) !== requestVersion) return;
   const finalAnswer = answer || "I couldn't prepare a useful reply. A support staff member can help with this.";
   if (!answer) return;
@@ -2665,7 +2660,7 @@ client.on("messageCreate", async message => {
     }
 
     if (args[1] === "on") {
-      if (!process.env.GROQ_API_KEY) return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Groq API key missing", "Set **GROQ_API_KEY** in Railway Variables, then redeploy.")] });
+      if (!process.env.GEMINI_API_KEY) return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Gemini API key missing", "Set **GEMINI_API_KEY** in Railway Variables, then redeploy.")] });
       aiEnabled.add(message.guild.id);
       try { saveAISettings(); }
       catch (error) { aiEnabled.delete(message.guild.id); console.error("[AI CHAT] Settings save failed:", error); return message.reply("Could not save AI settings. Check Railway /data storage."); }
@@ -2990,9 +2985,9 @@ client.on("messageCreate", async message => {
       return message.channel.send({ embeds: [ticketEmbed("<a:online:1581298615928885379> Ticket AI ready", "I'm already active. How can I help?")] });
     }
     if (!isTicketOwner) return;
-    // Ticket AI is available in every configured ticket; it uses the same GROQ_API_KEY as AI Chat.
-    if (!process.env.GROQ_API_KEY) {
-      await message.channel.send({ embeds: [ticketEmbed("<:red_x:1581997772964499490> Ticket AI unavailable", "The bot owner must set **GROQ_API_KEY** in Railway Variables.")] }).catch(() => {});
+    // Ticket AI is available in every configured ticket; it uses the same GEMINI_API_KEY as AI Chat.
+    if (!process.env.GEMINI_API_KEY) {
+      await message.channel.send({ embeds: [ticketEmbed("<:red_x:1581997772964499490> Ticket AI unavailable", "The bot owner must set **GEMINI_API_KEY** in Railway Variables.")] }).catch(() => {});
       return;
     }
     const category = ticketParts[3];
@@ -3008,7 +3003,7 @@ client.on("messageCreate", async message => {
     try { await runTicketAgent(message, category, requestVersion); }
     catch (error) {
       if (ticketAgentPaused.has(channelId) || ticketAgentVersions.get(channelId) !== requestVersion) return;
-      console.error("[TICKET AGENT] Groq error:", error);
+      console.error("[TICKET AGENT] Gemini error:", error);
       await message.channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya AI Ticket Agent", "I'm temporarily unable to answer. Please try again in a moment, or ask support staff to help.")] }).catch(() => {});
     }
     return;
@@ -3058,7 +3053,7 @@ client.on("messageCreate", async message => {
     }
   } catch (error) {
     if (aiRequestVersions.get(userKey) !== version || aiPausedUsers.has(userKey)) return;
-    console.error("[AI CHAT] Groq error:", error);
+    console.error("[AI CHAT] Gemini error:", error);
     message.channel.send({ embeds: [embed("<:red_x:1581997772964499490> AI temporarily unavailable", "I could not process that message right now. Please try again.")] }).catch(() => {});
   }
 });
@@ -3572,8 +3567,8 @@ client.on("interactionCreate", async interaction => {
   if (command === "ai") {
     if (!member.permissions.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({content:"Administrator permission required.",ephemeral:true});
     const action=interaction.options.getString("action",true);
-    if (action === "on" && !process.env.GROQ_API_KEY) {
-      return interaction.reply({ embeds: [embed("<:red_x:1581997772964499490> Groq API key missing", "Set **GROQ_API_KEY** in Railway Variables, then redeploy.")], ephemeral: true });
+    if (action === "on" && !process.env.GEMINI_API_KEY) {
+      return interaction.reply({ embeds: [embed("<:red_x:1581997772964499490> Gemini API key missing", "Set **GEMINI_API_KEY** in Railway Variables, then redeploy.")], ephemeral: true });
     }
     if (action === "on") aiEnabled.add(guild.id); else aiEnabled.delete(guild.id);
     try { saveAISettings(); }
