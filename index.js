@@ -2256,7 +2256,7 @@ client.on("messageCreate", async message => {
     if ((args[2] || "").toLowerCase() !== "confirm") {
       if (!globalThis.__zoyaKickAllPending) globalThis.__zoyaKickAllPending = new Map();
       globalThis.__zoyaKickAllPending.set(message.guild.id, { ownerId: message.author.id, channelId: message.channel.id, expiresAt: Date.now() + 60000 });
-      return message.reply({ embeds: [embed("Confirm mass kick", "This attempts to kick all eligible human members from " + message.guild.name + ". The server owner, your account, bots, and members protected by role hierarchy are skipped.\n\nType !kick all confirm within 60 seconds. Type !kick all cancel to cancel.")] });
+      return message.reply({ embeds: [embed("Confirm mass kick", "This attempts to kick all eligible human members from " + message.guild.name + ". The server owner, your account, ZOYA itself, and members protected by role hierarchy are skipped. Other bots are included.\n\nType !kick all confirm within 60 seconds. Type !kick all cancel to cancel.")] });
     }
     const pending = globalThis.__zoyaKickAllPending?.get(message.guild.id);
     if (!pending || pending.ownerId !== message.author.id || pending.expiresAt < Date.now() || pending.channelId !== message.channel.id) {
@@ -2268,7 +2268,6 @@ client.on("messageCreate", async message => {
     try {
       const members = await message.guild.members.fetch();
       const eligible = [...members.values()].filter(member =>
-        !member.user.bot &&
         member.id !== message.guild.ownerId &&
         member.id !== BOT_OWNER_ID &&
         member.id !== message.author.id &&
@@ -2287,7 +2286,7 @@ client.on("messageCreate", async message => {
       const skipped = members.size - targets.length;
       const overLimit = Math.max(0, eligible.length - targets.length);
       sendLog(message.guild, "Mass kick completed", "**Requested by:** " + message.author.tag + "\n**Kicked:** " + kicked + "\n**Failed:** " + failed + "\n**Skipped:** " + skipped + "\n**Over 500 limit:** " + overLimit);
-      return status.edit({ embeds: [embed("Mass kick completed", "**Eligible:** " + eligible.length + "\n**Attempted (max 500):** " + targets.length + "\n**Kicked:** " + kicked + "\n**Failed:** " + failed + "\n**Skipped (owner, bots, your account, or role hierarchy):** " + skipped + "\n**Remaining due to 500 limit:** " + overLimit)] });
+      return status.edit({ embeds: [embed("Mass kick completed", "**Eligible:** " + eligible.length + "\n**Attempted (max 500):** " + targets.length + "\n**Kicked:** " + kicked + "\n**Failed:** " + failed + "\n**Skipped (owner, your account, ZOYA itself, or role hierarchy):** " + skipped + "\n**Remaining due to 500 limit:** " + overLimit)] });
     } catch (error) {
       console.error("[KICK ALL] Failed:", error);
       return status.edit({ embeds: [embed("Mass kick failed", String(error.message || error).slice(0, 700) + "\nCheck Kick Members permission and the bot role position.")] }).catch(() => {});
