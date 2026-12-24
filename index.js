@@ -466,9 +466,10 @@ async function generateAIText(prompt, model = process.env.GEMINI_MODEL || "gemin
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY is missing in Railway Variables.");
   const selectedModel = String(model || process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
-  const timeoutMs = Math.max(5000, Number(process.env.AI_REQUEST_TIMEOUT_SECONDS || 25) * 1000);
+  const timeoutMs = Math.max(5000, Number(process.env.AI_REQUEST_TIMEOUT_SECONDS || 18) * 1000);
   let lastError;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // One quick retry for temporary rate-limit/server/network failures.
+  for (let attempt = 0; attempt < 2; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -501,9 +502,20 @@ async function generateAIText(prompt, model = process.env.GEMINI_MODEL || "gemin
     } finally {
       clearTimeout(timer);
     }
-    if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+    if (attempt < 1) await new Promise(resolve => setTimeout(resolve, 400));
   }
   throw lastError || new Error("Gemini request failed.");
+}
+// Persist which Discord servers have AI chat enabled.
+const AI_SETTINGS_FILE = persistentFile("ai-chat-settings.json");
+const aiEnabled = new Set();
+try {
+  const savedAISettings = JSON.parse(fs.readFileSync(AI_SETTINGS_FILE, "utf8"));
+  const enabledGuilds = Array.isArray(savedAISettings) ? savedAISettings : (Array.isArray(savedAISettings.enabledGuilds) ? savedAISettings.enabledGuilds : []);
+  for (const guildId of enabledGuilds) if (typeof guildId === "string" && guildId) aiEnabled.add(guildId);
+} catch (_) {}
+function saveAISettings() {
+  fs.writeFileSync(AI_SETTINGS_FILE, JSON.stringify([...aiEnabled], null, 2));
 }
 const aiConversations = new Map();
 const aiPausedUsers = new Set();
@@ -682,32 +694,77 @@ function logTypeFromTitle(title) {
 const cooldowns = new Map();
 const imageCooldowns = new Map();
 async function generateZoyaImage(prompt) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  const geminiModel = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+  let geminiError = null;
+
+  // Prefer Gemini image generation so the existing GEMINI_API_KEY powers Image Maker too.
+  if (apiKey) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 90000);
+    try {
+      const response = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(geminiModel) + ":generateContent?key=" + encodeURIComponent(apiKey),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: "Generate a high-quality image for this prompt. Return an image, not only a text description: " + String(prompt || "") }] }],
+            generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "1:1", imageSize: "1K" } }
+          }),
+          signal: controller.signal
+        }
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error?.message || ("Gemini image API error (" + response.status + ")."));
+      const parts = payload?.candidates?.[0]?.content?.parts || [];
+      const imagePart = parts.find(part => part?.inlineData?.data || part?.inline_data?.data);
+      const inline = imagePart?.inlineData || imagePart?.inline_data;
+      if (!inline?.data) throw new Error("Gemini returned text but no image. Check GEMINI_IMAGE_MODEL access.");
+      const mime = String(inline.mimeType || inline.mime_type || "image/png").toLowerCase();
+      const buffer = Buffer.from(inline.data, "base64");
+      if (!buffer.length) throw new Error("Gemini returned an empty image.");
+      if (buffer.length > 7.5 * 1024 * 1024) throw new Error("Generated image is too large for Discord (limit 7.5 MB).");
+      const ext = mime.includes("jpeg") || mime.includes("jpg") ? "jpg" : mime.includes("webp") ? "webp" : "png";
+      return { buffer, ext, model: geminiModel };
+    } catch (error) {
+      geminiError = error;
+      console.warn("[AI IMAGE] Gemini image generation unavailable; trying backup provider:", error?.message || error);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Pollinations backup. Some gateway errors still carry a valid image body, so
+  // trust a real image content-type instead of rejecting it only by HTTP status.
   const encoded = encodeURIComponent(prompt);
-  const apiKey = process.env.POLLINATIONS_API_KEY;
-  const model = process.env.POLLINATIONS_IMAGE_MODEL || "black-forest-labs/flux.1-schnell";
-  const endpoint = apiKey
-    ? "https://gen.pollinations.ai/image/" + encoded + "?model=" + encodeURIComponent(model) + "&width=1024&height=1024"
+  const pollinationsKey = process.env.POLLINATIONS_API_KEY;
+  const pollinationsModel = process.env.POLLINATIONS_IMAGE_MODEL || "black-forest-labs/flux.1-schnell";
+  const endpoint = pollinationsKey
+    ? "https://gen.pollinations.ai/image/" + encoded + "?model=" + encodeURIComponent(pollinationsModel) + "&width=1024&height=1024"
     : "https://image.pollinations.ai/prompt/" + encoded + "?width=1024&height=1024&nologo=true&safe=true";
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 120000);
+  const timer = setTimeout(() => controller.abort(), 90000);
   try {
     const response = await fetch(endpoint, {
-      headers: apiKey ? { Authorization: "Bearer " + apiKey, Accept: "image/*" } : { Accept: "image/*" },
+      headers: pollinationsKey ? { Authorization: "Bearer " + pollinationsKey, Accept: "image/*" } : { Accept: "image/*" },
       signal: controller.signal
     });
-    if (!response.ok) {
-      const detail = (await response.text().catch(() => "")).slice(0, 350);
-      if (response.status === 401 || response.status === 403) throw new Error("Image provider rejected its API key. Check POLLINATIONS_API_KEY in Railway.");
-      if (response.status === 429) throw new Error("Image provider rate limit reached. Please wait before generating another image.");
+    const mime = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+    if (!mime.startsWith("image/")) {
+      const detail = (await response.text().catch(() => "")).slice(0, 250);
+      if (response.status === 401 || response.status === 403) throw new Error("Pollinations rejected its API key. Check POLLINATIONS_API_KEY.");
+      if (response.status === 429) throw new Error("Image provider rate limit reached. Please wait and try again.");
       throw new Error("Image provider error (" + response.status + "). " + detail);
     }
-    const mime = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
-    if (!mime.startsWith("image/")) throw new Error("Image provider returned an invalid response instead of an image.");
     const buffer = Buffer.from(await response.arrayBuffer());
     if (!buffer.length) throw new Error("Image provider returned an empty image.");
     if (buffer.length > 7.5 * 1024 * 1024) throw new Error("Generated image is too large for Discord (limit 7.5 MB).");
     const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
-    return { buffer, ext, model: apiKey ? model : "Pollinations free fallback" };
+    return { buffer, ext, model: pollinationsKey ? pollinationsModel : "Pollinations fallback" };
+  } catch (error) {
+    if (geminiError) throw new Error("Gemini image: " + String(geminiError.message || geminiError).slice(0, 300) + " | Backup image provider: " + String(error.message || error).slice(0, 300));
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -771,7 +828,7 @@ async function runTicketAgent(message, category, requestVersion) {
     "Latest member message: " + message.content
   ].join("\n\n");
   await message.channel.sendTyping().catch(() => {});
-  const answer = await generateAIText(prompt, process.env.TICKET_AGENT_MODEL || process.env.GEMINI_MODEL || "gemini-2.5-flash");
+  const answer = await generateAIText(prompt, process.env.GEMINI_MODEL || "gemini-2.5-flash");
   if (ticketAgentPaused.has(channelId) || ticketAgentVersions.get(channelId) !== requestVersion) return;
   const finalAnswer = answer || "I couldn't prepare a useful reply. A support staff member can help with this.";
   if (!answer) return;
@@ -2990,7 +3047,7 @@ client.on("messageCreate", async message => {
       await message.channel.send({ embeds: [ticketEmbed("<:red_x:1581997772964499490> Ticket AI unavailable", "The bot owner must set **GEMINI_API_KEY** in Railway Variables.")] }).catch(() => {});
       return;
     }
-    const category = ticketParts[3];
+    const category = ticketParts[4] || (["premium", "staff", "bot", "general", "other"].includes(ticketParts[3]) ? ticketParts[3] : null);
     if (!category) {
       await sendTicketCategoryPicker(message.channel).catch(error => console.error("[TICKET AGENT] Category picker failed:", error));
       return;
@@ -3548,6 +3605,7 @@ client.on("interactionCreate", async interaction => {
   }
   if (command === "make") {
     const prompt = interaction.options.getString("prompt", true).trim();
+    if (!prompt || prompt.length > 1500) return interaction.reply({ embeds: [embed("Invalid prompt", "Enter an image prompt under 1,500 characters.")], ephemeral: true });
     const lastImage = imageCooldowns.get(interaction.user.id) || 0;
     const imageCooldownMs = isPremiumGuild(guild.id) ? 10000 : 45000;
     const waitMs = imageCooldownMs - (Date.now() - lastImage);
