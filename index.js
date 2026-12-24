@@ -950,8 +950,11 @@ async function punishAntiNukeExecutor(guild, auditType, targetId, action) {
       const logs = await guild.fetchAuditLogs({ type: auditType, limit: 8 });
       entry = logs.entries.find(e => e.target?.id === targetId && Date.now() - e.createdTimestamp < 20000) || null;
     }
-    if (!entry?.executor || entry.executor.id === client.user.id) return;
-    if (entry.executor.id === guild.ownerId || getAntiNukeWhitelist(guild.id).has(entry.executor.id)) return;
+    if (!entry?.executor || entry.executor.id === client.user.id) return false;
+    // The actual Discord server owner may intentionally delete channels.
+    // Return true so the channelDelete recovery listener does not recreate it.
+    if (entry.executor.id === guild.ownerId) return true;
+    if (getAntiNukeWhitelist(guild.id).has(entry.executor.id)) return false;
     const attacker = await guild.members.fetch(entry.executor.id).catch(() => null);
     if (!attacker || !attacker.bannable) {
       await sendAntiNukeAttackNotification(guild, { attacker: entry.executor.tag, userId: entry.executor.id, action, result: "BAN FAILED - check bot permissions and role hierarchy" });
@@ -1584,9 +1587,16 @@ client.on("channelCreate", channel => {
 
 client.on("channelDelete", async channel => {
   if (!channel.guild) return;
-  await punishAntiNukeExecutor(channel.guild, AuditLogEvent.ChannelDelete, channel.id, "channel deletion");
+  const deletedByOwner = await punishAntiNukeExecutor(channel.guild, AuditLogEvent.ChannelDelete, channel.id, "channel deletion");
   sendLog(channel.guild, "<:statusdown:1581998344547336264> Channel deleted",
     "**Channel:** " + channel.name + " (" + channel.id + ")");
+
+  // Owner deletions are intentional: leave the channel deleted permanently.
+  if (deletedByOwner) {
+    sendLog(channel.guild, "<:green_check:1581300414131867779> Owner channel deletion allowed",
+      "**Channel:** " + channel.name + "\n**Result:** Permanently deleted; Anti-Nuke recovery skipped.");
+    return;
+  }
 
   // Ignore ticket channels intentionally deleted by the ticket system.
   if (intentionalChannelDeletes.has(channel.id)) {
