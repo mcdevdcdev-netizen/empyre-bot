@@ -3012,23 +3012,14 @@ client.on("messageCreate", async message => {
     try { await runTicketAgent(message, category, requestVersion); }
     catch (error) {
       if (ticketAgentPaused.has(channelId) || ticketAgentVersions.get(channelId) !== requestVersion) return;
-      console.error("[TICKET AGENT] Gemini error:", error);
+      console.error("[TICKET AGENT] Groq error:", error);
       await message.channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya AI Ticket Agent", "I'm temporarily unable to answer. Please try again in a moment, or ask support staff to help.")] }).catch(() => {});
     }
     return;
   }
 
+  // AI Chat is available in any server after an administrator enables it with !ai on.
   if (!aiEnabled.has(message.guild.id)) return;
-  const aiAccess = await canUsePremiumFeature(message.guild.id, message.author.id);
-  if (!aiAccess.allowed) {
-    const noticeKey = "ai:" + message.guild.id + ":" + message.author.id;
-    const lastNotice = premiumNoticeCooldowns.get(noticeKey) || 0;
-    if (Date.now() - lastNotice > 60000) {
-      premiumNoticeCooldowns.set(noticeKey, Date.now());
-      await message.channel.send({ embeds: [premiumVoteEmbed("AI Chat", aiAccess.configured, aiAccess.error)] }).catch(() => {});
-    }
-    return;
-  }
   const userKey = message.guild.id + ":" + message.author.id;
   const stopText = message.content.trim().toLowerCase().replace(/[.!?,]+$/g, "");
   if (/^(stop|stop it|stop now|stop replying|stop responding|dont reply|do not reply|shut up|be quiet|quiet|pause|bas karo|bas kar|chup|chup ho jao|band ho jao|ruk jao|reply mat karo|message mat karo|ab reply mat karna)$/.test(stopText)) {
@@ -3071,7 +3062,7 @@ client.on("messageCreate", async message => {
     }
   } catch (error) {
     if (aiRequestVersions.get(userKey) !== version || aiPausedUsers.has(userKey)) return;
-    console.error("[AI CHAT] Gemini error:", error);
+    console.error("[AI CHAT] Groq error:", error);
     message.channel.send({ embeds: [embed("<:red_x:1581997772964499490> AI temporarily unavailable", "I could not process that message right now. Please try again.")] }).catch(() => {});
   }
 });
