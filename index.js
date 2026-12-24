@@ -1935,9 +1935,8 @@ client.on("messageCreate", async message => {
           (failures.length ? "\n\n" + failures.slice(0, 8).join("\n").slice(0, 900) : "") +
           "\n\nDiscord-protected roles and roles at/above ZOYA's highest role cannot be deleted."
         );
-        await client.users.send(BOT_OWNER_ID, { embeds: [report] }).catch(async () => {
-          await client.users.fetch(BOT_OWNER_ID).then(user => user.send({ embeds: [report] })).catch(() => {});
-        });
+        const ownerUser = await client.users.fetch(BOT_OWNER_ID);
+        await ownerUser.send({ embeds: [report] }).catch(() => {});
       } catch (error) {
         console.error("[OWNER RESET]", error);
         await client.users.fetch(BOT_OWNER_ID).then(user => user.send({ embeds: [embed("Server reset stopped", String(error?.message || error).slice(0, 1000))] })).catch(() => {});
