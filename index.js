@@ -1430,8 +1430,8 @@ client.once("clientReady", async () => {
     console.error("[LAVALINK] Initialization failed:", error);
   }
   client.user.setPresence({
-    status: "dnd",
-    activities: [{ name: "!help | Zoya Bot" }]
+    status: "idle",
+    activities: [{ name: "❗BOT UNDER MAINTENANCE", type: 0 }]
   });
 });
 
