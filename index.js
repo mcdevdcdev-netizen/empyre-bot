@@ -249,6 +249,7 @@ function premiumVoteEmbed(feature) {
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
+    GatewayIntentBits.DirectMessages,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
     GatewayIntentBits.GuildMembers,
@@ -532,6 +533,9 @@ function savePlayerAISettings() {
 }
 const playerAiConversations = new Map();
 const playerAiCooldowns = new Map();
+// DM AI conversations are isolated per Discord user and have a short cooldown.
+const dmAiConversations = new Map();
+const dmAiCooldowns = new Map();
 const aiPausedUsers = new Set();
 const aiRequestVersions = new Map();
 const WELCOME_DATA_DIR = process.env.WELCOME_DATA_DIR || "/data";
@@ -1770,7 +1774,46 @@ client.on("inviteDelete", invite => sendLog(invite.guild, "<:statusdown:15819983
 client.on("webhooksUpdate", channel => sendLog(channel.guild, "<a:config:1581298831260254241> Webhooks updated", "**Channel:** " + channel + " (" + channel.id + ")"));
 
 client.on("messageCreate", async message => {
-  if (!message.guild || message.author.bot) return;
+  if (message.author.bot) return;
+
+  // Public ZOYA girlfriend-style AI chat in DMs. No server toggle required.
+  if (!message.guild) {
+    if (!message.channel.isDMBased() || !message.content?.trim()) return;
+    if (!process.env.GEMINI_API_KEY) {
+      return message.channel.send("I'm having trouble connecting right now. Please try again later.").catch(() => {});
+    }
+    const dmKey = message.author.id;
+    const lastDmReply = dmAiCooldowns.get(dmKey) || 0;
+    if (Date.now() - lastDmReply < 2500) return;
+    dmAiCooldowns.set(dmKey, Date.now());
+    const history = (dmAiConversations.get(dmKey) || []).slice(-12);
+    const prompt = [
+      "You are ZOYA, a warm, caring, playful and friendly AI companion chatting privately with a Discord user.",
+      "Use a sweet girlfriend-like conversational vibe: affectionate, supportive, lightly playful and natural, but never controlling, possessive, sexually explicit, or pretending to be a real human.",
+      "You are an AI; if asked, be honest about that. Do not pressure the user to share personal information or imply exclusivity/dependency.",
+      "Understand and reply in English, Hindi, or Hinglish, matching the user's language and typing style. Keep replies natural and usually short.",
+      "Address the user by their Discord username (" + message.author.username + ") occasionally, not in every message. If they ask for a nickname, use that nickname in this conversation.",
+      "Use occasional Discord Nitro custom emojis only when they fit; never use Unicode emoji. Reply as plain text only: no embeds, titles, or cards.",
+      "Keep content appropriate and respectful. Do not generate sexual content, especially where age is unknown.",
+      "Conversation history:",
+      ...history.map(item => item.role.toUpperCase() + ": " + item.text),
+      "USER: " + message.content.slice(0, 2500)
+    ].join("\n");
+    try {
+      await message.channel.sendTyping().catch(() => {});
+      const answer = await generateAIText(prompt);
+      if (!answer) return;
+      history.push({ role: "user", text: message.content.slice(0, 2500) });
+      history.push({ role: "model", text: answer.slice(0, 4000) });
+      dmAiConversations.set(dmKey, history.slice(-12));
+      const chunks = answer.match(/[\\s\\S]{1,1850}/g) || [answer];
+      for (const chunk of chunks) await message.channel.send({ content: chunk }).catch(() => {});
+    } catch (error) {
+      console.error("[DM AI] Gemini error:", error);
+      await message.channel.send("Sorry yaar, abhi reply generate nahi ho paya. Please try again in a moment. <:statusdown:1581998344547336264>").catch(() => {});
+    }
+    return;
+  }
 
   // Preserve the original sender so Player AI bypasses the legacy embed wrapper.
   const rawChannelSend = message.channel.__zoyaRawSend || message.channel.send.bind(message.channel);
