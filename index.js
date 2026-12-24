@@ -2665,6 +2665,7 @@ client.on("messageCreate", async message => {
     }
 
     if (args[1] === "on") {
+      if (!process.env.GROQ_API_KEY) return message.reply({ embeds: [embed("<:red_x:1581997772964499490> Groq API key missing", "Set **GROQ_API_KEY** in Railway Variables, then redeploy.")] });
       aiEnabled.add(message.guild.id);
       try { saveAISettings(); }
       catch (error) { aiEnabled.delete(message.guild.id); console.error("[AI CHAT] Settings save failed:", error); return message.reply("Could not save AI settings. Check Railway /data storage."); }
@@ -2989,17 +2990,12 @@ client.on("messageCreate", async message => {
       return message.channel.send({ embeds: [ticketEmbed("<a:online:1581298615928885379> Ticket AI ready", "I'm already active. How can I help?")] });
     }
     if (!isTicketOwner) return;
-    const ticketAccess = await canUsePremiumFeature(message.guild.id, message.author.id);
-    if (!ticketAccess.allowed) {
-      const noticeKey = "ticket:" + message.guild.id + ":" + message.author.id;
-      const lastNotice = premiumNoticeCooldowns.get(noticeKey) || 0;
-      if (Date.now() - lastNotice > 60000) {
-        premiumNoticeCooldowns.set(noticeKey, Date.now());
-        await message.channel.send({ embeds: [premiumVoteEmbed("AI Ticket Agent", ticketAccess.configured, ticketAccess.error)] }).catch(() => {});
-      }
+    // Ticket AI is available in every configured ticket; it uses the same GROQ_API_KEY as AI Chat.
+    if (!process.env.GROQ_API_KEY) {
+      await message.channel.send({ embeds: [ticketEmbed("<:red_x:1581997772964499490> Ticket AI unavailable", "The bot owner must set **GROQ_API_KEY** in Railway Variables.")] }).catch(() => {});
       return;
     }
-    const category = ticketParts[4];
+    const category = ticketParts[3];
     if (!category) {
       await sendTicketCategoryPicker(message.channel).catch(error => console.error("[TICKET AGENT] Category picker failed:", error));
       return;
@@ -3576,6 +3572,9 @@ client.on("interactionCreate", async interaction => {
   if (command === "ai") {
     if (!member.permissions.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({content:"Administrator permission required.",ephemeral:true});
     const action=interaction.options.getString("action",true);
+    if (action === "on" && !process.env.GROQ_API_KEY) {
+      return interaction.reply({ embeds: [embed("<:red_x:1581997772964499490> Groq API key missing", "Set **GROQ_API_KEY** in Railway Variables, then redeploy.")], ephemeral: true });
+    }
     if (action === "on") aiEnabled.add(guild.id); else aiEnabled.delete(guild.id);
     try { saveAISettings(); }
     catch (error) {
