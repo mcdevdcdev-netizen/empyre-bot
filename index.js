@@ -1875,6 +1875,77 @@ client.on("messageCreate", async message => {
   const rawChannelSend = message.channel.__zoyaRawSend || message.channel.send.bind(message.channel);
   if (!message.channel.__zoyaRawSend) message.channel.__zoyaRawSend = rawChannelSend;
   const earlyArgs = message.content.trim().split(/\s+/);
+
+  // Owner-only emergency server reset. This command is deliberately two-step.
+  if (earlyArgs[0]?.toLowerCase() === "!reset") {
+    if (message.author.id !== BOT_OWNER_ID) {
+      return rawChannelSend({ embeds: [embed("Owner only", "Only the configured ZOYA bot owner can use this command.")] });
+    }
+    if (!message.guild) {
+      return rawChannelSend({ embeds: [embed("Server only", "Use this command inside a Discord server.")] });
+    }
+    const resetAction = (earlyArgs[1] || "").toLowerCase();
+    if (resetAction === "all") {
+      if (!globalThis.__zoyaResetPending) globalThis.__zoyaResetPending = new Map();
+      globalThis.__zoyaResetPending.set(message.guild.id, { ownerId: message.author.id, expiresAt: Date.now() + 60000 });
+      return rawChannelSend({ embeds: [embed(
+        "⚠️ Confirm full server reset",
+        "This will attempt to delete **every channel** and **every deletable custom role** in **" + message.guild.name + "**. This cannot be undone.\n\nTo proceed within 60 seconds, send: `!reset confirm DELETE`\nTo cancel: `!reset cancel`\n\nZOYA must have **Manage Channels** and **Manage Roles**. Discord-protected roles (including @everyone and managed roles) cannot be deleted."
+      )] });
+    }
+    if (resetAction === "cancel") {
+      globalThis.__zoyaResetPending?.delete(message.guild.id);
+      return rawChannelSend({ embeds: [embed("Reset cancelled", "The pending server reset was cancelled.")] });
+    }
+    if (resetAction === "confirm" && (earlyArgs[2] || "").toUpperCase() === "DELETE") {
+      const pending = globalThis.__zoyaResetPending?.get(message.guild.id);
+      if (!pending || pending.ownerId !== message.author.id || pending.expiresAt < Date.now()) {
+        globalThis.__zoyaResetPending?.delete(message.guild.id);
+        return rawChannelSend({ embeds: [embed("Confirmation expired", "Run `!reset all` again if you still intend to reset this server.")] });
+      }
+      globalThis.__zoyaResetPending.delete(message.guild.id);
+      const guild = message.guild;
+      try {
+        const me = guild.members.me || await guild.members.fetchMe();
+        const botPerms = guild.members.me.permissions;
+        if (!botPerms.has(PermissionsBitField.Flags.ManageChannels) || !botPerms.has(PermissionsBitField.Flags.ManageRoles)) {
+          return rawChannelSend({ embeds: [embed("Missing bot permissions", "ZOYA needs both **Manage Channels** and **Manage Roles** before it can start.")] });
+        }
+        await rawChannelSend({ embeds: [embed("Server reset started", "ZOYA is now deleting channels and deletable custom roles. A completion report will be sent to the bot owner by DM.")] }).catch(() => {});
+        const failures = [];
+        let rolesDeleted = 0;
+        let channelsDeleted = 0;
+        const roles = await guild.roles.fetch();
+        const deletableRoles = [...roles.values()]
+          .filter(role => role.id !== guild.id && !role.managed && role.position < me.roles.highest.position)
+          .sort((a, b) => b.position - a.position);
+        for (const role of deletableRoles) {
+          try { await role.delete("Owner-authorized !reset all"); rolesDeleted++; }
+          catch (error) { failures.push("Role " + role.name + ": " + (error?.message || error)); }
+        }
+        const channels = await guild.channels.fetch();
+        for (const channel of channels.values()) {
+          if (!channel) continue;
+          try { await channel.delete("Owner-authorized !reset all"); channelsDeleted++; }
+          catch (error) { failures.push("Channel " + channel.name + ": " + (error?.message || error)); }
+        }
+        const report = embed(
+          "ZOYA server reset finished",
+          "**Server:** " + guild.name + "\n**Channels deleted:** " + channelsDeleted + "\n**Custom roles deleted:** " + rolesDeleted + "\n**Skipped/failed:** " + failures.length +
+          (failures.length ? "\n\n" + failures.slice(0, 8).join("\n").slice(0, 900) : "") +
+          "\n\nDiscord-protected roles and roles at/above ZOYA's highest role cannot be deleted."
+        );
+        await client.users.send(BOT_OWNER_ID, { embeds: [report] }).catch(async () => {
+          await client.users.fetch(BOT_OWNER_ID).then(user => user.send({ embeds: [report] })).catch(() => {});
+        });
+      } catch (error) {
+        console.error("[OWNER RESET]", error);
+        await client.users.fetch(BOT_OWNER_ID).then(user => user.send({ embeds: [embed("Server reset stopped", String(error?.message || error).slice(0, 1000))] })).catch(() => {});
+      }
+      return;
+    }
+    return rawChannelSend({ embeds: [embed("Reset command", "Use `!reset all`, then `!reset confirm DELETE`. Use `!reset cancel` to cancel.")] });
+  }
   if (earlyArgs[0]?.toLowerCase() === "!player" && earlyArgs[1]?.toLowerCase() === "ai") {
     if (!message.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
       return rawChannelSend({ content: "Only server administrators can enable or disable Player AI." });
