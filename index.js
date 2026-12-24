@@ -518,6 +518,20 @@ function saveAISettings() {
   fs.writeFileSync(AI_SETTINGS_FILE, JSON.stringify([...aiEnabled], null, 2));
 }
 const aiConversations = new Map();
+// Separate Player AI settings and per-member conversation history.
+const PLAYER_AI_FILE = persistentFile("player-ai-settings.json");
+const playerAiEnabled = new Set();
+try {
+  const savedPlayerAI = JSON.parse(fs.readFileSync(PLAYER_AI_FILE, "utf8"));
+  for (const guildId of (Array.isArray(savedPlayerAI) ? savedPlayerAI : [])) {
+    if (typeof guildId === "string" && guildId) playerAiEnabled.add(guildId);
+  }
+} catch (_) {}
+function savePlayerAISettings() {
+  fs.writeFileSync(PLAYER_AI_FILE, JSON.stringify([...playerAiEnabled], null, 2));
+}
+const playerAiConversations = new Map();
+const playerAiCooldowns = new Map();
 const aiPausedUsers = new Set();
 const aiRequestVersions = new Map();
 const WELCOME_DATA_DIR = process.env.WELCOME_DATA_DIR || "/data";
@@ -1809,6 +1823,38 @@ client.on("webhooksUpdate", channel => sendLog(channel.guild, "<a:config:1581298
 client.on("messageCreate", async message => {
   if (!message.guild || message.author.bot) return;
 
+  // Preserve the original sender so Player AI bypasses the legacy embed wrapper.
+  const rawChannelSend = message.channel.__zoyaRawSend || message.channel.send.bind(message.channel);
+  if (!message.channel.__zoyaRawSend) message.channel.__zoyaRawSend = rawChannelSend;
+  const earlyArgs = message.content.trim().split(/\s+/);
+  if (earlyArgs[0]?.toLowerCase() === "!player" && earlyArgs[1]?.toLowerCase() === "ai") {
+    if (!message.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
+      return rawChannelSend({ content: "Only server administrators can enable or disable Player AI." });
+    }
+    const action = (earlyArgs[2] || "").toLowerCase();
+    if (action === "on") {
+      if (!process.env.GEMINI_API_KEY) return rawChannelSend({ content: "Gemini AI is unavailable: GEMINI_API_KEY is missing in Railway Variables." });
+      playerAiEnabled.add(message.guild.id);
+      try { savePlayerAISettings(); }
+      catch (error) {
+        playerAiEnabled.delete(message.guild.id);
+        console.error("[PLAYER AI] Settings save failed:", error);
+        return rawChannelSend({ content: "Could not save Player AI settings. Check Railway /data storage." });
+      }
+      return rawChannelSend({ content: "<:amethyst:1581300245575372811> Player AI is ON. Chat normally in Hindi or English — I'll reply naturally, without embeds." });
+    }
+    if (action === "off") {
+      playerAiEnabled.delete(message.guild.id);
+      try { savePlayerAISettings(); } catch (error) { console.error("[PLAYER AI] Settings save failed:", error); }
+      for (const key of [...playerAiConversations.keys()]) if (key.startsWith(message.guild.id + ":")) playerAiConversations.delete(key);
+      return rawChannelSend({ content: "<:statusdown:1581998344547336264> Player AI is OFF. Conversation mode has been disabled." });
+    }
+    if (action === "status") {
+      return rawChannelSend({ content: "Player AI is " + (playerAiEnabled.has(message.guild.id) ? "ON" : "OFF") + "." });
+    }
+    return rawChannelSend({ content: "Use !player ai on, !player ai off, or !player ai status." });
+  }
+
   // Make every prefix-command text response an embed while preserving existing embeds/components/files.
   const originalMessageReply = message.reply.bind(message);
   message.reply = payload => {
@@ -1820,7 +1866,7 @@ client.on("messageCreate", async message => {
     return originalMessageReply(decorateZoyaEmbeds(payload, command));
   };
   if (!message.channel.__zoyaEmbedSendWrapped) {
-    const originalChannelSend = message.channel.send.bind(message.channel);
+    const originalChannelSend = message.channel.__zoyaRawSend || message.channel.send.bind(message.channel);
     message.channel.send = payload => {
       if (typeof payload === "string") return originalChannelSend({ embeds: [embed(zoyaReplyEmoji(payload) + " Zoya Bot", payload)] });
       if (payload && typeof payload === "object" && typeof payload.content === "string" && !payload.embeds?.length) {
@@ -3062,6 +3108,42 @@ client.on("messageCreate", async message => {
       if (ticketAgentPaused.has(channelId) || ticketAgentVersions.get(channelId) !== requestVersion) return;
       console.error("[TICKET AGENT] Gemini error:", error);
       await message.channel.send({ embeds: [ticketEmbed("<a:config:1581298831260254241> Zoya AI Ticket Agent", "I'm temporarily unable to answer. Please try again in a moment, or ask support staff to help.")] }).catch(() => {});
+    }
+    return;
+  }
+
+  // Player AI is independent from the existing !ai system and always sends plain text.
+  if (playerAiEnabled.has(message.guild.id)) {
+    const playerKey = message.guild.id + ":" + message.author.id;
+    const lastPlayerReply = playerAiCooldowns.get(playerKey) || 0;
+    if (Date.now() - lastPlayerReply < 2500) return;
+    playerAiCooldowns.set(playerKey, Date.now());
+    const history = (playerAiConversations.get(playerKey) || []).slice(-12);
+    const prompt = [
+      "You are ZOYA Bot's Player AI, a friendly, casual Discord friend.",
+      "Chat naturally, like a real friendly person. Understand and reply in English, Hindi, or Hinglish, matching the member's language and style.",
+      "Do not sound formal or robotic. Keep replies short and conversational unless asked for detail.",
+      "Use occasional Discord Nitro custom emojis only when they fit; never use Unicode emoji. Never use embeds, titles, or formatted cards.",
+      "Never claim to perform actions, access private data, or see things you cannot access. Keep conversation safe and respectful.",
+      "Conversation history:",
+      ...history.map(item => item.role.toUpperCase() + ": " + item.text),
+      "MEMBER: " + message.content
+    ].join("\n");
+    try {
+      await message.channel.sendTyping().catch(() => {});
+      const answer = await generateAIText(prompt);
+      if (!playerAiEnabled.has(message.guild.id) || !answer) return;
+      history.push({ role: "user", text: message.content.slice(0, 2500) });
+      history.push({ role: "model", text: answer.slice(0, 4000) });
+      playerAiConversations.set(playerKey, history.slice(-12));
+      const chunks = answer.match(/[\s\S]{1,1850}/g) || [answer];
+      for (const chunk of chunks) {
+        if (!playerAiEnabled.has(message.guild.id)) return;
+        await rawChannelSend({ content: chunk });
+      }
+    } catch (error) {
+      console.error("[PLAYER AI] Gemini error:", error);
+      await rawChannelSend({ content: "Sorry yaar, abhi reply generate nahi ho paya. Please try again in a moment. <:statusdown:1581998344547336264>" }).catch(() => {});
     }
     return;
   }
