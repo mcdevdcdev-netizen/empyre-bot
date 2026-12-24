@@ -538,6 +538,7 @@ const playerAiCooldowns = new Map();
 // DM AI conversations are isolated per Discord user and have a short cooldown.
 const dmAiConversations = new Map();
 const dmAiCooldowns = new Map();
+const dmAiInFlight = new Set();
 const aiPausedUsers = new Set();
 const aiRequestVersions = new Map();
 const WELCOME_DATA_DIR = process.env.WELCOME_DATA_DIR || "/data";
@@ -1791,8 +1792,11 @@ client.on("messageCreate", async message => {
       return message.channel.send("I'm having trouble connecting right now. Please try again later.").catch(() => {});
     }
     const dmKey = message.author.id;
+    // Prevent overlapping Gemini calls and rapid-fire duplicate replies.
+    if (dmAiInFlight.has(dmKey)) return;
     const lastDmReply = dmAiCooldowns.get(dmKey) || 0;
     if (Date.now() - lastDmReply < 2500) return;
+    dmAiInFlight.add(dmKey);
     dmAiCooldowns.set(dmKey, Date.now());
     const history = (dmAiConversations.get(dmKey) || []).slice(-12);
     const prompt = [
@@ -1809,8 +1813,20 @@ client.on("messageCreate", async message => {
     ].join("\n");
     try {
       await message.channel.sendTyping().catch(() => {});
-      const answer = await generateAIText(prompt);
-      if (!answer) return;
+      let answer = await generateAIText(prompt);
+      // Catch broken model outputs such as "S S S S" or repeated filler.
+      const isSpamOutput = value => {
+        const clean = String(value || "").trim();
+        if (!clean) return true;
+        if (/^(?:([a-z])\s*){4,}$/i.test(clean)) return true;
+        const words = clean.toLowerCase().split(/\s+/);
+        return words.length >= 4 && words.every(word => word === words[0]);
+      };
+      if (isSpamOutput(answer)) {
+        answer = await generateAIText(prompt + "\nIMPORTANT: Your previous response was invalid spam. Reply with one clear, natural, relevant conversational sentence. Never output repeated letters, repeated words, or filler.");
+      }
+      if (!answer || isSpamOutput(answer)) answer = "Sorry, my reply glitched for a moment. Tell me that again?";
+
       history.push({ role: "user", text: message.content.slice(0, 2500) });
       history.push({ role: "model", text: answer.slice(0, 4000) });
       dmAiConversations.set(dmKey, history.slice(-12));
@@ -1819,6 +1835,8 @@ client.on("messageCreate", async message => {
     } catch (error) {
       console.error("[DM AI] Gemini error:", error);
       await message.channel.send("Sorry yaar, abhi reply generate nahi ho paya. Please try again in a moment. <:statusdown:1581998344547336264>").catch(() => {});
+    } finally {
+      dmAiInFlight.delete(dmKey);
     }
     return;
   }
