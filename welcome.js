@@ -6,8 +6,8 @@ const FILE = process.env.WELCOME_DATA_FILE || "/data/welcome-settings.json";
 const DEFAULT = {
   enabled: false,
   channelId: "",
-  title: "🏆 WELCOME TO THE {server}",
-  description: "**Congratulations {user}** 🎊\n\nYou've officially become part of our family.\n\n💠 Respect everyone.\n💠 Follow the guidelines.\n💠 Be active and enjoy!\n\n**Stay awesome. Stay legendary.**",
+  title: "<:1stplace:1581299164925665381> WELCOME TO THE {server}",
+  description: "**Congratulations {user}** <:contest:1581299396547584001>\n\nYou've officially become part of our family.\n\n<:crystal:1581299669210767541> Respect everyone.\n<:crystal:1581299669210767541> Follow the guidelines.\n<:crystal:1581299669210767541> Be active and enjoy!\n\n**Stay awesome. Stay legendary.**",
   image: "https://cdn.discordapp.com/attachments/1581320733483868190/1584947436936237148/IMG-20261218-WA0001.jpg?ex=6b2be0d3&is=6b2a8f53&hm=f3bb82b887d380a306af5c50a72c9250886c359d85ae6feaee221bb572645b64&",
   color: "8B5CF6",
   footer: "{server}",
