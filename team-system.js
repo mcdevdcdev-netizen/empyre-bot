@@ -41,7 +41,7 @@ function points(team, amount) { roll(team); team.totalPoints = (team.totalPoints
 function fmt(n) { return Number(n || 0).toFixed(1).replace(/\.0$/, ""); }
 async function reply(m, title, body, embed) { await m.reply({ embeds: [embed(title, body)] }); }
 function admin(m) { return m.author.id === m.guild.ownerId || m.member.permissions.has(PermissionsBitField.Flags.Administrator) || m.member.permissions.has(PermissionsBitField.Flags.ManageGuild); }
-function summary(t) { roll(t); return "**Team:** " + t.name + "\n**Leader:** <@" + t.leaderId + ">\n**Players:** " + t.members.length + "/4\n" + t.members.map(id => (id === t.leaderId ? "👑 " : "• ") + "<@" + id + ">").join("\n") + "\n\n**Today:** " + fmt(t.dailyPoints) + " pts\n**This week:** " + fmt(t.weeklyPoints) + " pts\n**All-time:** " + fmt(t.totalPoints) + " pts"; }
+function summary(t) { roll(t); return "**Team:** " + t.name + "\n**Leader:** <@" + t.leaderId + ">\n**Players:** " + t.members.length + "/4\n" + t.members.map(id => (id === t.leaderId ? "<:1stplace:1581299164925665381> " : "• ") + "<@" + id + ">").join("\n") + "\n\n**Today:** " + fmt(t.dailyPoints) + " pts\n**This week:** " + fmt(t.weeklyPoints) + " pts\n**All-time:** " + fmt(t.totalPoints) + " pts"; }
 async function setup(m, embed) {
  if (!admin(m)) return reply(m,"Permission denied","Only the server owner or administrators can run !teamsetup.",embed);
  const d=dataFor(m.guild.id); let cat=m.guild.channels.cache.find(c=>c.type===ChannelType.GuildCategory && c.name==="TEAM CENTER");
@@ -55,7 +55,7 @@ async function leaderboard(m,d,embed){
  const ts=Object.values(d.teams);ts.forEach(roll);ts.sort((a,b)=>b.weeklyPoints-a.weeklyPoints||a.name.localeCompare(b.name));
  const targets=[150,130,100,80,70,68,66,64,63,65,50,44,35,30,25,20,15,10,5,1];
  const lines=ts.slice(0,20).map((t,i)=>"**#"+(i+1)+" "+t.name+"** — "+fmt(t.weeklyPoints)+" pts (target: "+targets[i]+" pts)");
- return reply(m,"🏆 Weekly TEAM leaderboard",lines.length?lines.join("\n"):"No teams created yet.",embed);
+ return reply(m,"<:1stplace:1581299164925665381> Weekly TEAM leaderboard",lines.length?lines.join("\n"):"No teams created yet.",embed);
 }
 async function handleTeamCommand(m,embed){
  if(!m.guild||m.author.bot)return false;
@@ -71,7 +71,7 @@ async function handleTeamCommand(m,embed){
   if(byMember(d,m.author.id)){await reply(m,"Already in a team","Leave your current team first.",embed);return true;}
   if(find(d,name)){await reply(m,"Name unavailable","That team name already exists.",embed);return true;}
   d.teams[key(name)]={name,leaderId:m.author.id,members:[m.author.id],pending:[],totalPoints:0,weeklyPoints:0,dailyPoints:0,dayKey:dayKey(),weekKey:weekKey()};
-  save();await reply(m,"🏆 Team created","**"+name+"** is ready. Invite up to 3 players with !team invite @user.",embed);return true;
+  save();await reply(m,"<:1stplace:1581299164925665381> Team created","**"+name+"** is ready. Invite up to 3 players with !team invite @user.",embed);return true;
  }
  if(sub==="invite"){
   const t=byMember(d,m.author.id),u=m.mentions.users.first();
@@ -81,7 +81,7 @@ async function handleTeamCommand(m,embed){
   if(t.pending.includes(u.id)){await reply(m,"Already invited",u+" already has a pending invitation.",embed);return true;}
   t.pending.push(u.id);save();
   const ch=d.channels["team-invitations"]?await m.guild.channels.fetch(d.channels["team-invitations"]).catch(()=>null):null;
-  if(ch?.isTextBased())await ch.send({embeds:[embed("📨 Team invitation",u+" was invited to **"+t.name+"**. Accept with !team accept "+t.name+".")]});
+  if(ch?.isTextBased())await ch.send({embeds:[embed("<:contest:1581299396547584001> Team invitation",u+" was invited to **"+t.name+"**. Accept with !team accept "+t.name+".")]});
   await reply(m,"Invitation sent",u+" was invited to **"+t.name+"**. They must use !team accept "+t.name+".",embed);return true;
  }
  if(sub==="accept"){
@@ -90,20 +90,20 @@ async function handleTeamCommand(m,embed){
   if(byMember(d,m.author.id)){await reply(m,"Already in a team","Leave your current team before accepting.",embed);return true;}
   if(t.members.length>=4){t.pending=t.pending.filter(x=>x!==m.author.id);save();await reply(m,"Team full","This team already has 4 players.",embed);return true;}
   t.pending=t.pending.filter(x=>x!==m.author.id);t.members.push(m.author.id);t.inviteBonusUsers ||= [];if(!t.inviteBonusUsers.includes(m.author.id)){points(t,5);t.inviteBonusUsers.push(m.author.id);}save();
-  await reply(m,"✅ Team joined",m.author+" joined **"+t.name+"**. Successful invite bonus: **+5 team points**.\n\n"+summary(t),embed);return true;
+  await reply(m,"<:green_check:1581300414131867779> Team joined",m.author+" joined **"+t.name+"**. Successful invite bonus: **+5 team points**.\n\n"+summary(t),embed);return true;
  }
  if(sub==="info"||sub==="members"){
   const requested=a.slice(2).join(" ");
   const t=sub==="members"||!requested?byMember(d,m.author.id):find(d,requested);
   if(t) save();
-  await reply(m,t?"⚔️ Team information":"Team not found",t?summary(t):(sub==="members"||!requested?"You are not in a team.":"Use !team info [TEAM NAME]."),embed);return true;
+  await reply(m,t?"<a:netherite_sword:1581298321362919566> Team information":"Team not found",t?summary(t):(sub==="members"||!requested?"You are not in a team.":"Use !team info [TEAM NAME]."),embed);return true;
  }
  if(sub==="leaderboard"||sub==="top"){await leaderboard(m,d,embed);return true;}
  if(["points","daily","weekly"].includes(sub)){
   const t=byMember(d,m.author.id);if(!t){await reply(m,"No team","Join a team first.",embed);return true;}roll(t);save();
   const n=sub==="daily"?t.dailyPoints:sub==="weekly"?t.weeklyPoints:t.totalPoints;
   const body = () => "**"+sub+":** "+fmt(sub==="daily"?t.dailyPoints:sub==="weekly"?t.weeklyPoints:t.totalPoints)+" pts\n**Today:** "+fmt(t.dailyPoints)+"\n**This week:** "+fmt(t.weeklyPoints)+"\n**All-time:** "+fmt(t.totalPoints)+"\n\n<:green_check:1581300414131867779> Live score — updates when a team member earns points.";
-  const sent = await m.reply({ embeds: [embed("📊 "+t.name+" points", body())], fetchReply: true });
+  const sent = await m.reply({ embeds: [embed("<:crystal:1581299669210767541> "+t.name+" points", body())], fetchReply: true });
   if (sub === "points") livePointMessages.set(m.guild.id+":"+key(t.name), { message: sent, team: t, embed });
   return true;
  }
@@ -149,7 +149,7 @@ function trackTeamMessage(m,embed){
  const live = livePointMessages.get(m.guild.id+":"+key(t.name));
  if (live) {
   const body = "**points:** "+fmt(t.totalPoints)+" pts\n**Today:** "+fmt(t.dailyPoints)+"\n**This week:** "+fmt(t.weeklyPoints)+"\n**All-time:** "+fmt(t.totalPoints)+"\n\n<:green_check:1581300414131867779> Live score — updates when a team member earns points.";
-  live.message.edit({ embeds: [live.embed("📊 "+t.name+" points", body)] }).catch(() => livePointMessages.delete(m.guild.id+":"+key(t.name)));
+  live.message.edit({ embeds: [live.embed("<:crystal:1581299669210767541> "+t.name+" points", body)] }).catch(() => livePointMessages.delete(m.guild.id+":"+key(t.name)));
  }
 }
 async function handleTeamInteraction(interaction, embed) {
