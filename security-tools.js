@@ -76,7 +76,7 @@ async function setupLogs(message, cfg, reply) {
   cfg.logs.channelId = channels.messages;
   cfg.logs.enabled = true;
   save();
-  return reply("Logs setup complete. Created/reused **" + category.name + "** with message, member and server log channels. Logging is now ON.\nUse **!logs off** to pause or **!logs on** to resume.");
+  return reply("<a:config:1581298831260254241> **LOGS SETUP COMPLETE**\n<:green_check:1581300414131867777> Created/reused **" + category.name + "**\n<:green_check:1581300414131867777> Message logs\n<:green_check:1581300414131867777> Member logs\n<:green_check:1581300414131867777> Server logs\n\n<a:online:1581298615928885379> Logging is now ON.\nUse **!logs off** to pause or **!logs on** to resume.");
 }
 function panelEmbed() { return makeEmbed("Press the button below to verify and receive the server verification role.", "SERVER VERIFICATION"); }
 async function sendPanel(channel) {
@@ -95,9 +95,9 @@ async function prefix(message, args, em) {
   if (action === "on") {
     if (!cfg.logs.categoryId && !cfg.logs.channelId) return reply("Run **!logs setup** first to create the logs category and channels.");
     cfg.logs.enabled = true; save();
-    return reply("Server logging is now ON.");
+    return reply("<a:online:1581298615928885379> **Server logging is now ON.**");
   }
-  if (action === "off") { cfg.logs.enabled = false; save(); return reply("Server logging is now OFF. Your LOGS category and channels were kept."); }
+  if (action === "off") { cfg.logs.enabled = false; save(); return reply("<a:offline:1581298590016344134> **Server logging is now OFF.** Your LOGS category and channels were kept."); }
   if (action === "verify") {
     const sub = (parts.shift() || "").toLowerCase();
     const roleText = parts.join(" ").trim();
@@ -115,7 +115,7 @@ async function prefix(message, args, em) {
       return reply("Verification panel posted. Set its role with !verify role @role if you have not already.");
     }
   }
-  return reply("Commands: !logs setup • !logs on • !logs off • !verify setup • !verify panel • !verify role @role • !verify off");
+  return reply("<:caze_wrench:1581597032752087101> **LOGS COMMANDS**\n`!logs setup` • `!logs on` • `!logs off`\n`/logs setup` • `/logs on` • `/logs off`\n\n<:amethyst:1581300245575372811> **VERIFICATION**\n`!verify setup` • `!verify panel` • `!verify role @role` • `!verify off`");
 }
 async function logsSlash(interaction, action, em) {
   const perms = interaction.memberPermissions;
@@ -125,9 +125,9 @@ async function logsSlash(interaction, action, em) {
   if (action === "setup") return setupLogs({ guild: interaction.guild, channel: interaction.channel, member: interaction.member, reply }, cfg, reply);
   if (action === "on") {
     if (!cfg.logs.categoryId && !cfg.logs.channelId) return reply("Run **/logs setup** first to create the logs category and channels.");
-    cfg.logs.enabled = true; save(); return reply("Server logging is now ON.");
+    cfg.logs.enabled = true; save(); return reply("<a:online:1581298615928885379> **Server logging is now ON.**");
   }
-  if (action === "off") { cfg.logs.enabled = false; save(); return reply("Server logging is now OFF. Your LOGS category and channels were kept."); }
+  if (action === "off") { cfg.logs.enabled = false; save(); return reply("<a:offline:1581298590016344134> **Server logging is now OFF.** Your LOGS category and channels were kept."); }
   return reply("Choose setup, on or off.");
 }
 async function handleInteraction(i) {
