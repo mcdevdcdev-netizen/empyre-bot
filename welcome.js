@@ -56,6 +56,9 @@ const slash = new SlashCommandBuilder().setName("welcome").setDescription("Confi
   .addSubcommand(x => x.setName("footer").setDescription("Set the footer.").addStringOption(o => o.setName("text").setDescription("Footer text").setRequired(true)))
   .addSubcommand(x => x.setName("avatar").setDescription("Show or hide the member avatar.").addBooleanOption(o => o.setName("enabled").setDescription("Show avatar").setRequired(true)))
   .addSubcommand(x => x.setName("preview").setDescription("Preview the welcome embed."))
+  .addSubcommand(x => x.setName("test").setDescription("Send a test welcome message to the configured channel."))
+  .addSubcommand(x => x.setName("status").setDescription("View the current welcome configuration."))
+  .addSubcommand(x => x.setName("setup").setDescription("Show all welcome setup commands."))
   .addSubcommand(x => x.setName("reset").setDescription("Restore default welcome settings."));
 
 async function prefix(message, args, E, em) {
@@ -66,6 +69,15 @@ async function prefix(message, args, E, em) {
   const value = parts.join(" ").trim();
   const cfg = config(message.guild.id);
   const reply = text => message.reply({ embeds: [em(text, "ZOYA • WELCOME")], allowedMentions: { repliedUser: false } });
+  if (action === "setup") return reply("**WELCOME SETUP GUIDE**\\n1. !welcome channel #welcome\\n2. !welcome title Your title\\n3. !welcome desc Your message\\n4. !welcome image IMAGE_URL\\n5. !welcome color 8B5CF6\\n6. !welcome footer Your footer\\n7. !welcome avatar on/off\\n8. !welcome preview\\n9. !welcome test\\n10. !welcome on\\n\\nPlaceholders: {user}, {username}, {server}, {count}\\nOther: !welcome status • !welcome reset");
+  if (action === "status") return reply("**WELCOME STATUS**\\nEnabled: "+(cfg.enabled?"Yes":"No")+"\\nChannel: "+(cfg.channelId?"<#"+cfg.channelId+">":"Not set")+"\\nAvatar: "+(cfg.avatar?"On":"Off")+"\\nImage: "+(cfg.image?"Set":"Not set")+"\\nColor: #"+cfg.color);
+  if (action === "test") {
+    if (!cfg.channelId) return reply("Set a channel first: !welcome channel #welcome");
+    const channel = await message.guild.channels.fetch(cfg.channelId).catch(() => null);
+    if (!channel || !channel.isTextBased() || !channel.isSendable()) return reply("The configured welcome channel is unavailable. Set it again with !welcome channel #welcome");
+    await channel.send({ embeds: [embed(message.member, cfg)], allowedMentions: { users: [message.author.id], roles: [], everyone: false } });
+    return reply("Test welcome message sent to <#"+channel.id+">.");
+  }
   if (action === "on" || action === "off") cfg.enabled = action === "on";
   else if (action === "channel") {
     const id = value.replace(/[<#>]/g, "");
@@ -119,6 +131,16 @@ async function interaction(i, E, em) {
     cfg.color = color;
   } else if (sub === "footer") cfg.footer = i.options.getString("text");
   else if (sub === "avatar") cfg.avatar = i.options.getBoolean("enabled");
+  else if (sub === "setup") return i.reply({ embeds: [em("**WELCOME SETUP GUIDE**\\n1. /welcome channel\\n2. /welcome title\\n3. /welcome desc\\n4. /welcome image\\n5. /welcome color\\n6. /welcome footer\\n7. /welcome avatar\\n8. /welcome preview\\n9. /welcome test\\n10. /welcome on\\n\\nPlaceholders: {user}, {username}, {server}, {count}\\nOther: /welcome status • /welcome reset", "ZOYA • WELCOME SETUP")], ephemeral: true });
+  else if (sub === "status") return i.reply({ embeds: [em("**WELCOME STATUS**\\nEnabled: "+(cfg.enabled?"Yes":"No")+"\\nChannel: "+(cfg.channelId?"<#"+cfg.channelId+">":"Not set")+"\\nAvatar: "+(cfg.avatar?"On":"Off")+"\\nImage: "+(cfg.image?"Set":"Not set")+"\\nColor: #"+cfg.color, "ZOYA • WELCOME")], ephemeral: true });
+  else if (sub === "test") {
+    if (!cfg.channelId) return i.reply({ embeds: [em("Set a channel first with /welcome channel.", "ZOYA • WELCOME")], ephemeral: true });
+    const channel = await i.guild.channels.fetch(cfg.channelId).catch(() => null);
+    if (!channel || !channel.isTextBased() || !channel.isSendable()) return i.reply({ embeds: [em("The configured welcome channel is unavailable. Set it again.", "ZOYA • WELCOME")], ephemeral: true });
+    const member = await i.guild.members.fetch(i.user.id);
+    await channel.send({ embeds: [embed(member, cfg)], allowedMentions: { users: [i.user.id], roles: [], everyone: false } });
+    return i.reply({ embeds: [em("Test welcome message sent to <#"+channel.id+">.", "ZOYA • WELCOME")], ephemeral: true });
+  }
   else if (sub === "preview") { const member = await i.guild.members.fetch(i.user.id); return i.reply({ embeds: [embed(member, cfg)], allowedMentions: { users: [], roles: [], everyone: false } }); }
   else if (sub === "reset") {
     settings[i.guild.id] = { ...DEFAULT }; save();
