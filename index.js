@@ -1,7 +1,7 @@
 const {Client,GatewayIntentBits,REST,Routes,SlashCommandBuilder,EmbedBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle,StringSelectMenuBuilder,ActivityType}=require("discord.js");
 const welcome=require("./welcome");
 const token=process.env.DISCORD_TOKEN;if(!token){console.error("[ZOYA] Missing DISCORD_TOKEN");process.exit(1);}
-const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent]});
+const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent]});
 const rest=new REST({version:"10"}).setToken(token);
 const pingCommand=new SlashCommandBuilder().setName("ping").setDescription("Check ZOYA BOT status and latency.");
 const helpCommand=new SlashCommandBuilder().setName("help").setDescription("Open the interactive ZOYA command guide.");
