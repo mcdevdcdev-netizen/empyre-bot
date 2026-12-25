@@ -19,7 +19,14 @@ try {
   if (fs.existsSync(FILE)) settings = JSON.parse(fs.readFileSync(FILE, "utf8")) || {};
 } catch (error) { console.error("[ZOYA] Welcome settings load failed:", error.message); }
 
-function config(guildId) { return { ...DEFAULT, ...(settings[guildId] || {}) }; }
+const OLD_DEFAULT_TITLE = "<:1stplace:1581299164925665381> WELCOME TO THE {server}";
+const OLD_DEFAULT_DESCRIPTION = "**Congratulations {user}** <:contest:1581299396547584001>\\n\\nYou've officially become part of our family.\\n\\n<:crystal:1581299669210767541> Respect everyone.\\n<:crystal:1581299669210767541> Follow the guidelines.\\n<:crystal:1581299669210767541> Be active and enjoy!\\n\\n**Stay awesome. Stay legendary.**";
+function config(guildId) {
+  const saved = settings[guildId] || {};
+  if (saved.title === OLD_DEFAULT_TITLE) saved.title = DEFAULT.title;
+  if (saved.description === OLD_DEFAULT_DESCRIPTION) saved.description = DEFAULT.description;
+  return { ...DEFAULT, ...saved };
+}
 function save() {
   try {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
