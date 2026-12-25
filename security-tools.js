@@ -55,6 +55,8 @@ function attach(client) {
   client.on("guildMemberAdd", m => sendLog(m.guild, "members", "**Member joined**\\n" + m.user.tag + " (" + m.id + ")"));
   client.on("guildMemberRemove", m => sendLog(m.guild, "members", "**Member left**\\n" + m.user.tag + " (" + m.id + ")"));
   client.on("guildBanAdd", ban => sendLog(ban.guild, "moderation", "**Member banned**\\nUser: " + ban.user.tag + " (" + ban.user.id + ")"));
+  client.on("inviteCreate", invite => sendLog(invite.guild, "invites", "**Invite created**\\nCode: " + invite.code + "\\nChannel: " + (invite.channel ? invite.channel.name : "Unknown") + "\\nInviter: " + (invite.inviter ? invite.inviter.tag : "Unknown")));
+  client.on("inviteDelete", invite => sendLog(invite.guild, "invites", "**Invite deleted**\\nCode: " + invite.code + "\\nChannel: " + (invite.channel ? invite.channel.name : "Unknown")));
   client.on("guildBanRemove", ban => sendLog(ban.guild, "moderation", "**Member unbanned**\\nUser: " + ban.user.tag + " (" + ban.user.id + ")"));
   client.on("guildMemberUpdate", (oldM, newM) => {
     if (oldM.nickname !== newM.nickname) sendLog(newM.guild, "moderation", "**Nickname changed**\\nMember: " + newM.user.tag + "\\nBefore: " + (oldM.nickname || "None") + "\\nAfter: " + (newM.nickname || "None"));
@@ -96,7 +98,8 @@ async function setupLogs(message, cfg, reply) {
     ["voice", "✿・voice-logs"],
     ["moderation", "✿・mod-logs"],
     ["bots", "✿・bot-logs"],
-    ["members", "✿・join-leave-logs"]
+    ["members", "✿・join-leave-logs"],
+    ["invites", "✿・invite-logs"]
   ];
   const channels = {};
   for (const [key, name] of specs) {
@@ -134,7 +137,7 @@ async function prefix(message, args, em) {
     return reply("<a:online:1581298615928885379> **Server logging is now ON.**");
   }
   if (action === "off") { cfg.logs.enabled = false; save(); return reply("<a:offline:1581298590016344134> **Server logging is now OFF.** Your LOGS category and channels were kept."); }
-  if (action === "status") return reply("<a:config:1581298831260254241> **LOGS STATUS**\\nStatus: " + (cfg.logs.enabled ? "ON" : "OFF") + "\\nConfigured channels: " + Object.keys(cfg.logs.channels || {}).length + "/6");
+  if (action === "status") return reply("<a:config:1581298831260254241> **LOGS STATUS**\\nStatus: " + (cfg.logs.enabled ? "ON" : "OFF") + "\\nConfigured channels: " + Object.keys(cfg.logs.channels || {}).length + "/7");
   if (action === "verify") {
     const sub = (parts.shift() || "").toLowerCase();
     const roleText = parts.join(" ").trim();
