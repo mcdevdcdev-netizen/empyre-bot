@@ -119,7 +119,8 @@ client.on("messageCreate",async m=>{
  if(m.author.bot||!m.guild)return;
  const raw=m.content.trim(),cmd=raw.split(/\s+/)[0].toLowerCase();
  try{
-  if(cmd==="!status"){await liveStatus.prefix(m,raw.slice(7));return;}\n  if(cmd==="!ticket"){await ticketSystem.prefix(m,raw.slice(7));return;}
+  if(cmd==="!status"){await liveStatus.prefix(m,raw.slice(7));return;}
+  if(cmd==="!ticket"){await ticketSystem.prefix(m,raw.slice(7));return;}
   if(cmd==="!ai"){await aiChat.prefix(m,raw.slice(3));return;}
   if(cmd==="!giveaway"){await giveaways.handleGiveawayCommand(m,client);return;}
   if(["!calc","!8ball","!ship","!color","!boosters","!servericon","!serverbanner","!servercreated","!roleinfo","!channelinfo","!permissions","!snipe","!editsnipe"].includes(cmd)){await utilityTools.prefix(m,raw.slice(1));return;}
