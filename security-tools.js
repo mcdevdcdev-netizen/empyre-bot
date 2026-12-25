@@ -43,6 +43,7 @@ function attach(client) {
   client.on("messageDeleteBulk", (messages, channel) => {
     if (channel.guild) sendLog(channel.guild, "messages", "**Bulk message deletion**\\nChannel: <#" + channel.id + ">\\nMessages deleted: " + messages.size);
   });
+  client.on("messageDeleteBulk", (messages, channel) => { if (channel.guild) sendLog(channel.guild, "messages", "**Bulk message deletion**\nChannel: <#" + channel.id + ">\nMessages deleted: " + messages.size); });
   client.on("messageDelete", async m => {
     if (m.partial) m = await m.fetch().catch(() => m);
     if (!m.guild) return;
@@ -84,8 +85,12 @@ function attach(client) {
   });
   client.on("roleCreate", r => sendLog(r.guild, "server", "**Role created**\n" + r.name + " (" + r.id + ")"));
   client.on("roleDelete", r => sendLog(r.guild, "server", "**Role deleted**\n" + r.name + " (" + r.id + ")"));
+  client.on("roleUpdate", (oldR, newR) => { if (oldR.name !== newR.name || oldR.color !== newR.color || oldR.hoist !== newR.hoist || oldR.mentionable !== newR.mentionable) sendLog(newR.guild, "server", "**Role updated**\nBefore: " + oldR.name + "\nAfter: " + newR.name); });
   client.on("channelCreate", c => { if (c.guild) sendLog(c.guild, "server", "**Channel created**\n" + c.name + " (" + c.id + ")"); });
   client.on("channelDelete", c => { if (c.guild) sendLog(c.guild, "server", "**Channel deleted**\n" + c.name + " (" + c.id + ")"); });
+  client.on("channelUpdate", (oldC, newC) => { if (newC.guild && (oldC.name !== newC.name || oldC.parentId !== newC.parentId || oldC.topic !== newC.topic)) sendLog(newC.guild, "server", "**Channel updated**\nBefore: " + oldC.name + "\nAfter: " + newC.name); });
+  client.on("threadCreate", t => sendLog(t.guild, "server", "**Thread created**\n" + t.name + " in <#" + t.parentId + ">"));
+  client.on("threadDelete", t => sendLog(t.guild, "server", "**Thread deleted**\n" + t.name));
   client.on("guildUpdate", (oldG, newG) => { if (oldG.name !== newG.name || oldG.icon !== newG.icon) sendLog(newG, "server", "**Server updated**\nName: " + oldG.name + " → " + newG.name); });
 }
 async function setupLogs(message, cfg, reply) {
