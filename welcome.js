@@ -19,12 +19,24 @@ try {
   if (fs.existsSync(FILE)) settings = JSON.parse(fs.readFileSync(FILE, "utf8")) || {};
 } catch (error) { console.error("[ZOYA] Welcome settings load failed:", error.message); }
 
-const OLD_DEFAULT_TITLE = "<:1stplace:1581299164925665381> WELCOME TO THE {server}";
-const OLD_DEFAULT_DESCRIPTION = "**Congratulations {user}** <:contest:1581299396547584001>\\n\\nYou've officially become part of our family.\\n\\n<:crystal:1581299669210767541> Respect everyone.\\n<:crystal:1581299669210767541> Follow the guidelines.\\n<:crystal:1581299669210767541> Be active and enjoy!\\n\\n**Stay awesome. Stay legendary.**";
 function config(guildId) {
   const saved = settings[guildId] || {};
-  if (saved.title === OLD_DEFAULT_TITLE) saved.title = DEFAULT.title;
-  if (saved.description === OLD_DEFAULT_DESCRIPTION) saved.description = DEFAULT.description;
+  let migrated = false;
+  const oldTitle = String(saved.title || "").toLowerCase();
+  if (saved.title && oldTitle.includes("welcome to the") && (oldTitle.includes("{server}") || oldTitle.includes("ᏃᎾᎽᎪ") || oldTitle.includes("zoya"))) {
+    saved.title = DEFAULT.title;
+    migrated = true;
+  }
+  const oldDescription = String(saved.description || "").replace(/\\\\n/g, "\n").replace(/\\r/g, "").trim();
+  const defaultBody = "you've officially become part of our family.";
+  if (saved.description && oldDescription.toLowerCase().includes(defaultBody) && oldDescription.toLowerCase().includes("respect everyone.") && oldDescription.toLowerCase().includes("follow the guidelines.") && oldDescription.toLowerCase().includes("be active and enjoy!")) {
+    saved.description = DEFAULT.description;
+    migrated = true;
+  }
+  if (migrated) {
+    settings[guildId] = saved;
+    save();
+  }
   return { ...DEFAULT, ...saved };
 }
 function save() {
