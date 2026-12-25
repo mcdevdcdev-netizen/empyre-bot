@@ -252,4 +252,20 @@ async function handleGiveawayInteraction(interaction, client) {
   };
   return handleGiveawayCommand(fakeMessage, client);
 }
-module.exports = { handleGiveawayCommand, handleGiveawayInteraction, handleGiveawayButton, restoreGiveaways };
+
+const giveawaySlash = new (require("discord.js").SlashCommandBuilder)()
+ .setName("giveaway").setDescription("Manage server giveaways.").setDMPermission(false)
+ .addSubcommand(s=>s.setName("start").setDescription("Start a giveaway.")
+  .addStringOption(o=>o.setName("duration").setDescription("Examples: 30m, 2h, 1d; max 30d.").setRequired(true))
+  .addIntegerOption(o=>o.setName("winners").setDescription("Number of winners (1-20).").setMinValue(1).setMaxValue(20).setRequired(true))
+  .addStringOption(o=>o.setName("prize").setDescription("Giveaway prize.").setMaxLength(200).setRequired(true))
+  .addStringOption(o=>o.setName("title").setDescription("Giveaway title.").setMaxLength(256).setRequired(true))
+  .addStringOption(o=>o.setName("description").setDescription("Giveaway description.").setMaxLength(4000).setRequired(true))
+  .addChannelOption(o=>o.setName("channel").setDescription("Channel to post in.").setRequired(false)))
+ .addSubcommand(s=>s.setName("end").setDescription("End a giveaway.").addStringOption(o=>o.setName("id").setDescription("Giveaway ID.").setRequired(true)))
+ .addSubcommand(s=>s.setName("reroll").setDescription("Pick new winner(s).").addStringOption(o=>o.setName("id").setDescription("Giveaway ID.").setRequired(true)))
+ .addSubcommand(s=>s.setName("cancel").setDescription("Cancel a giveaway.").addStringOption(o=>o.setName("id").setDescription("Giveaway ID.").setRequired(true)))
+ .addSubcommand(s=>s.setName("list").setDescription("List active giveaways."))
+ .addSubcommand(s=>s.setName("settings").setDescription("Show giveaway command and duration limits."));
+
+module.exports = { slash: giveawaySlash, handleGiveawayCommand, handleGiveawayInteraction, handleGiveawayButton, restoreGiveaways };
