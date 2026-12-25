@@ -81,7 +81,7 @@ async function poll(client) {
         if (tracked.lastVideoId && latest.id !== tracked.lastVideoId) {
           await channel.send({
             content: cfg.mentionEveryone ? "@everyone" : (cfg.roleId ? "<@&" + cfg.roleId + ">" : ""),
-            embeds: [alertEmbed("🎬 NEW YOUTUBE VIDEO", "**" + latest.author + "** just uploaded a new video!\n\n**" + latest.title + "**\n[Watch now](" + latest.url + ")", latest.url, false)],
+            embeds: [alertEmbed("<:youtube:1581597098770571275> NEW YOUTUBE VIDEO", "**" + latest.author + "** just uploaded a new video!\n\n**" + latest.title + "**\n[Watch now](" + latest.url + ")", latest.url, false)],
             allowedMentions: { parse: cfg.mentionEveryone ? ["everyone"] : [], roles: cfg.roleId ? [cfg.roleId] : [] }
           });
         }
@@ -91,7 +91,7 @@ async function poll(client) {
           if (live && live.id !== tracked.activeLiveId) {
             await channel.send({
               content: cfg.mentionEveryone ? "@everyone" : (cfg.roleId ? "<@&" + cfg.roleId + ">" : ""),
-              embeds: [alertEmbed("🔴 YOUTUBE LIVE NOW", "**" + live.author + "** is live right now!\n\n**" + live.title + "**\n[Watch live](" + live.url + ")", live.url, true)],
+              embeds: [alertEmbed("<a:online:1581298615928885379> YOUTUBE LIVE NOW", "**" + live.author + "** is live right now!\n\n**" + live.title + "**\n[Watch live](" + live.url + ")", live.url, true)],
               allowedMentions: { parse: cfg.mentionEveryone ? ["everyone"] : [], roles: cfg.roleId ? [cfg.roleId] : [] }
             });
           }
@@ -157,7 +157,7 @@ async function handle(interaction) {
     if (!cfg.channelId) return interaction.reply({ content: "Set an alert channel first with /youtube channel.", ephemeral: true });
     const ch = await guild.channels.fetch(cfg.channelId).catch(() => null);
     if (!ch?.isTextBased() || !ch.isSendable()) return interaction.reply({ content: "Saved alert channel is unavailable.", ephemeral: true });
-    await ch.send({ content: cfg.mentionEveryone ? "@everyone" : (cfg.roleId ? "<@&" + cfg.roleId + ">" : ""), embeds: [alertEmbed("🎬 YOUTUBE ALERT TEST", "Your YouTube notification system is configured correctly.", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", false)], allowedMentions: { parse: cfg.mentionEveryone ? ["everyone"] : [], roles: cfg.roleId ? [cfg.roleId] : [] } });
+    await ch.send({ content: cfg.mentionEveryone ? "@everyone" : (cfg.roleId ? "<@&" + cfg.roleId + ">" : ""), embeds: [alertEmbed("<:youtube:1581597098770571275> YOUTUBE ALERT TEST", "Your YouTube notification system is configured correctly.", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", false)], allowedMentions: { parse: cfg.mentionEveryone ? ["everyone"] : [], roles: cfg.roleId ? [cfg.roleId] : [] } });
     return interaction.reply({ content: "Test notification sent to " + ch + ".", ephemeral: true });
   }
 }
