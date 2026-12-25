@@ -38,7 +38,8 @@ const slashCommands=[pingCommand.toJSON(),helpCommand.toJSON(),botinfoCommand.to
 async function registerSlashCommands(guildId){try{if(guildId){await rest.put(Routes.applicationGuildCommands(client.user.id,guildId),{body:slashCommands});console.log("[ZOYA] Registered "+slashCommands.length+" slash commands in guild "+guildId+" (instant guild sync).");}else{await rest.put(Routes.applicationCommands(client.user.id),{body:slashCommands});console.log("[ZOYA] Registered global slash commands: /ping, /help, /botinfo, /srvinfo, /serverinfo, /userinfo, /welcome, /invite, /invites.");}}catch(e){console.error("[ZOYA] Slash registration failed"+(guildId?" for guild "+guildId:"")+":",e);}}\nclient.once("ready",async()=>{console.log("[ZOYA] Logged in as "+client.user.tag);const activities=[{name:"❗BOT UNDER MAINTENANCE",type:ActivityType.Playing},{name:"✅ !help | /ping",type:ActivityType.Watching},{name:"Tumhare man se kuchh bhi",type:ActivityType.Listening},{name:"24/7 ZOYA SUPPORT",type:ActivityType.Streaming,url:"https://www.youtube.com/"}];let activityIndex=0;const updatePresence=()=>{const activity=activities[activityIndex];client.user.setPresence({status:"dnd",activities:[activity]});activityIndex=(activityIndex+1)%activities.length;};updatePresence();setInterval(updatePresence,3000);await registerSlashCommands();for(const guild of client.guilds.cache.values())await registerSlashCommands(guild.id);});
 client.on("guildMemberAdd",welcome.onJoin);
 client.on("ready",()=>inviteTracking.onReady(client));
-client.on("guildCreate",inviteTracking.onGuildCreate);\nclient.on("guildCreate",guild=>registerSlashCommands(guild.id));
+client.on("guildCreate",inviteTracking.onGuildCreate);
+client.on("guildCreate",guild=>registerSlashCommands(guild.id));
 client.on("inviteCreate",inviteTracking.onInviteCreate);
 client.on("inviteDelete",inviteTracking.onInviteDelete);
 client.on("guildMemberAdd",inviteTracking.onJoin);
