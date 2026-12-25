@@ -25,9 +25,9 @@ async function getAvailableModel(api){
  }
  const models=(data.models||[]).filter(x=>(x.supportedGenerationMethods||[]).includes("generateContent")&&x.name);
  if(!models.length)throw new Error("Gemini API key returned no models supporting generateContent.");
- const configured=(process.env.GEMINI_MODEL||"").replace(/^models\\//,"");
+ const configured=(process.env.GEMINI_MODEL||"").replace(/^models\//,"");
  const preferred=["gemini-3.5-flash-lite","gemini-2.5-flash-lite","gemini-2.5-flash","gemini-2.0-flash"];
- const names=models.map(x=>x.name.replace(/^models\\//,""));
+ const names=models.map(x=>x.name.replace(/^models\//,""));
  const selected=(configured&&names.includes(configured)?configured:null)||preferred.find(x=>names.includes(x))||names.find(x=>/flash/i.test(x))||names[0];
  modelCache={value:selected,expires:now+10*60*1000};
  console.log("[ZOYA AI] Selected available Gemini model:",selected);
