@@ -117,6 +117,19 @@ async function prefix(message, args, em) {
   }
   return reply("Commands: !logs setup • !logs on • !logs off • !verify setup • !verify panel • !verify role @role • !verify off");
 }
+async function logsSlash(interaction, action, em) {
+  const perms = interaction.memberPermissions;
+  if (!perms?.has(PermissionsBitField.Flags.ManageGuild) && !perms?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ embeds: [em("You need Manage Server permission.", "ZOYA • SECURITY")], ephemeral: true });
+  const cfg = guildCfg(interaction.guild.id);
+  const reply = text => interaction.reply({ embeds: [em(text, "ZOYA • SECURITY")], ephemeral: true });
+  if (action === "setup") return setupLogs({ guild: interaction.guild, channel: interaction.channel, member: interaction.member, reply }, cfg, reply);
+  if (action === "on") {
+    if (!cfg.logs.categoryId && !cfg.logs.channelId) return reply("Run **/logs setup** first to create the logs category and channels.");
+    cfg.logs.enabled = true; save(); return reply("Server logging is now ON.");
+  }
+  if (action === "off") { cfg.logs.enabled = false; save(); return reply("Server logging is now OFF. Your LOGS category and channels were kept."); }
+  return reply("Choose setup, on or off.");
+}
 async function handleInteraction(i) {
   if (!i.isButton() || i.customId !== "zoya_verify") return false;
   if (!i.guild) { await i.reply({ content: "Use this button inside a server.", ephemeral: true }); return true; }
@@ -131,4 +144,4 @@ async function handleInteraction(i) {
   catch (e) { console.error("[ZOYA] Verification role assignment failed:", e); await i.reply({ content: "I could not assign the role. Please check my Manage Roles permission and role hierarchy.", ephemeral: true }); }
   return true;
 }
-module.exports = { attach, prefix, handleInteraction };
+module.exports = { attach, prefix, logsSlash, handleInteraction };
