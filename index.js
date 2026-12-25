@@ -52,6 +52,9 @@ const C=[
 {name:"Utility & extras",emoji:"<:caze_wrench:1581597032752087101>",desc:"Server tools, profile utilities and extra features",cmd:both(["dontmsg","i","in","srvinfo","serverinfo","userinfo","avatar","banner","membercount","members","bots","roles","boost","boosters","inviter","inviteinfo","icon","firstmsg","snipe","editsnipe","calc","translate","quote","8ball","ship","rep","profile","color","say"]).concat(sl(["servericon","serverbanner","servercreated","roleinfo","channelinfo","emojiinfo","emojilist","stickerinfo","inrole","firstmessage","permissions"]))}
 ];
 C.push({
+ name:"Tickets", emoji:"<:crystal:1581299669210767541>", desc:"Private support ticket panel and staff controls", cmd:both(["ticket setup","ticket panel","ticket claim","ticket close"])
+});
+C.push({
  name:"Server Management",
  emoji:"<a:config:1581298831260254241>",
  desc:"Welcome, verification and server logging controls",
