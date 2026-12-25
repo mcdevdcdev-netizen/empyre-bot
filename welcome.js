@@ -69,8 +69,8 @@ async function prefix(message, args, E, em) {
   const value = parts.join(" ").trim();
   const cfg = config(message.guild.id);
   const reply = text => message.reply({ embeds: [em(text, "ZOYA • WELCOME")], allowedMentions: { repliedUser: false } });
-  if (action === "setup") return reply("**WELCOME SETUP GUIDE**\\n1. !welcome channel #welcome\\n2. !welcome title Your title\\n3. !welcome desc Your message\\n4. !welcome image IMAGE_URL\\n5. !welcome color 8B5CF6\\n6. !welcome footer Your footer\\n7. !welcome avatar on/off\\n8. !welcome preview\\n9. !welcome test\\n10. !welcome on\\n\\nPlaceholders: {user}, {username}, {server}, {count}\\nOther: !welcome status • !welcome reset");
-  if (action === "status") return reply("**WELCOME STATUS**\\nEnabled: "+(cfg.enabled?"Yes":"No")+"\\nChannel: "+(cfg.channelId?"<#"+cfg.channelId+">":"Not set")+"\\nAvatar: "+(cfg.avatar?"On":"Off")+"\\nImage: "+(cfg.image?"Set":"Not set")+"\\nColor: #"+cfg.color);
+  if (action === "setup") return reply("**WELCOME SETUP GUIDE**\n1. !welcome channel #welcome\n2. !welcome title Your title\n3. !welcome desc Your message\n4. !welcome image IMAGE_URL\n5. !welcome color 8B5CF6\n6. !welcome footer Your footer\n7. !welcome avatar on/off\n8. !welcome preview\n9. !welcome test\n10. !welcome on\n\nPlaceholders: {user}, {username}, {server}, {count}\nOther: !welcome status • !welcome reset");
+  if (action === "status") return reply("**WELCOME STATUS**\nEnabled: "+(cfg.enabled?"Yes":"No")+"\nChannel: "+(cfg.channelId?"<#"+cfg.channelId+">":"Not set")+"\nAvatar: "+(cfg.avatar?"On":"Off")+"\nImage: "+(cfg.image?"Set":"Not set")+"\nColor: #"+cfg.color);
   if (action === "test") {
     if (!cfg.channelId) return reply("Set a channel first: !welcome channel #welcome");
     const channel = await message.guild.channels.fetch(cfg.channelId).catch(() => null);
@@ -102,7 +102,7 @@ async function prefix(message, args, E, em) {
   } else if (action === "reset") {
     settings[message.guild.id] = { ...DEFAULT }; save();
     return reply("Default welcome design restored. Set a channel, then use !welcome on.");
-  } else return reply("Commands: !welcome on/off/channel/title/desc/image/color/footer/avatar on/avatar off/preview/reset");
+  } else return reply("Commands: !welcome setup • channel • title • desc • image • color • footer • avatar on/off • preview • test • status • on/off • reset");
   settings[message.guild.id] = cfg; save();
   return reply("Welcome settings saved.");
 }
@@ -131,8 +131,8 @@ async function interaction(i, E, em) {
     cfg.color = color;
   } else if (sub === "footer") cfg.footer = i.options.getString("text");
   else if (sub === "avatar") cfg.avatar = i.options.getBoolean("enabled");
-  else if (sub === "setup") return i.reply({ embeds: [em("**WELCOME SETUP GUIDE**\\n1. /welcome channel\\n2. /welcome title\\n3. /welcome desc\\n4. /welcome image\\n5. /welcome color\\n6. /welcome footer\\n7. /welcome avatar\\n8. /welcome preview\\n9. /welcome test\\n10. /welcome on\\n\\nPlaceholders: {user}, {username}, {server}, {count}\\nOther: /welcome status • /welcome reset", "ZOYA • WELCOME SETUP")], ephemeral: true });
-  else if (sub === "status") return i.reply({ embeds: [em("**WELCOME STATUS**\\nEnabled: "+(cfg.enabled?"Yes":"No")+"\\nChannel: "+(cfg.channelId?"<#"+cfg.channelId+">":"Not set")+"\\nAvatar: "+(cfg.avatar?"On":"Off")+"\\nImage: "+(cfg.image?"Set":"Not set")+"\\nColor: #"+cfg.color, "ZOYA • WELCOME")], ephemeral: true });
+  else if (sub === "setup") return i.reply({ embeds: [em("**WELCOME SETUP GUIDE**\n1. /welcome channel\n2. /welcome title\n3. /welcome desc\n4. /welcome image\n5. /welcome color\n6. /welcome footer\n7. /welcome avatar\n8. /welcome preview\n9. /welcome test\n10. /welcome on\n\nPlaceholders: {user}, {username}, {server}, {count}\nOther: /welcome status • /welcome reset", "ZOYA • WELCOME SETUP")], ephemeral: true });
+  else if (sub === "status") return i.reply({ embeds: [em("**WELCOME STATUS**\nEnabled: "+(cfg.enabled?"Yes":"No")+"\nChannel: "+(cfg.channelId?"<#"+cfg.channelId+">":"Not set")+"\nAvatar: "+(cfg.avatar?"On":"Off")+"\nImage: "+(cfg.image?"Set":"Not set")+"\nColor: #"+cfg.color, "ZOYA • WELCOME")], ephemeral: true });
   else if (sub === "test") {
     if (!cfg.channelId) return i.reply({ embeds: [em("Set a channel first with /welcome channel.", "ZOYA • WELCOME")], ephemeral: true });
     const channel = await i.guild.channels.fetch(cfg.channelId).catch(() => null);
