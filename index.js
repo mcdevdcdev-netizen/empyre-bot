@@ -1,120 +1,29 @@
-const {
-  Client,
-  GatewayIntentBits,
-  REST,
-  Routes,
-  SlashCommandBuilder,
-  EmbedBuilder
-} = require("discord.js");
-
-const token = process.env.DISCORD_TOKEN;
-if (!token) {
-  console.error("[ZOYA] DISCORD_TOKEN is missing. Configure it in Railway.");
-  process.exit(1);
-}
-
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent
-  ]
-});
-
-const rest = new REST({ version: "10" }).setToken(token);
-
-const pingCommand = new SlashCommandBuilder()
-  .setName("ping")
-  .setDescription("Check ZOYA BOT status, connection and latency.");
-
-function makeEmbed(description, title = "ZOYA BOT") {
-  return new EmbedBuilder()
-    .setColor(0x8B5CF6)
-    .setTitle(title)
-    .setDescription(description)
-    .setFooter({ text: "ZOYA BOT • Status System" })
-    .setTimestamp();
-}
-
-async function getPingEmbed() {
-  const online = client.isReady();
-  const connected = online && client.ws.ping >= 0;
-  const serviceRunning = true;
-
-  let apiLatency = "Unavailable";
-  if (connected) {
-    try {
-      const startedAt = performance.now();
-      await client.rest.get(Routes.user());
-      apiLatency = `${Math.round(performance.now() - startedAt)}ms`;
-    } catch (error) {
-      console.error("[ZOYA] API latency check failed:", error.message);
-    }
-  }
-
-  const gatewayPing = connected ? `${Math.round(client.ws.ping)}ms` : "Unavailable";
-
-  // Use only the user's supplied Discord custom emojis.
-  const description = [
-    `<:alex_gamer:1581300368078278717> **Bot:** ${online ? "<a:online:1581298615928885379> Online" : "<a:offline:1581298590016344134> Offline"}`,
-    `<a:config:1581298831260254241> **Connection:** ${connected ? "<:ms_statusup:1581298354539733153> Connected" : "<a:offline:1581298590016344134> Disconnected"}`,
-    `<:crystal:1581299669210767541> **Service:** ${serviceRunning ? "<a:online:1581298615928885379> Running" : "<a:offline:1581298590016344134> Stopped"}`,
-    `<a:cpu2:1581597384532688908> **Gateway Ping:** ${gatewayPing}`,
-    `<:caze_wrench:1581597032752087101> **API Latency:** ${apiLatency}`
-  ].join("\n");
-
-  return makeEmbed(description, "ZOYA BOT • PING");
-}
-
-client.once("ready", async () => {
-  console.log(`[ZOYA] Logged in as ${client.user.tag}`);
-  try {
-    await rest.put(Routes.applicationCommands(client.user.id), {
-      body: [pingCommand.toJSON()]
-    });
-    console.log("[ZOYA] Registered /ping.");
-  } catch (error) {
-    console.error("[ZOYA] Could not register /ping:", error);
-  }
-});
-
-client.on("messageCreate", async message => {
-  if (message.author.bot || !message.guild) return;
-  if (message.content.trim().toLowerCase() !== "!ping") return;
-
-  try {
-    await message.reply({
-      embeds: [await getPingEmbed()],
-      allowedMentions: { repliedUser: false }
-    });
-  } catch (error) {
-    console.error("[ZOYA] !ping failed:", error);
-  }
-});
-
-client.on("interactionCreate", async interaction => {
-  if (!interaction.isChatInputCommand() || interaction.commandName !== "ping") return;
-
-  try {
-    await interaction.reply({ embeds: [await getPingEmbed()] });
-  } catch (error) {
-    console.error("[ZOYA] /ping failed:", error);
-    const errorEmbed = makeEmbed(
-      "<:red_x:1581997772964499490> Ping check could not be completed. Please try again.",
-      "ZOYA BOT • ERROR"
-    );
-    if (interaction.deferred) {
-      await interaction.editReply({ embeds: [errorEmbed] }).catch(() => {});
-    } else if (!interaction.replied) {
-      await interaction.reply({ embeds: [errorEmbed], ephemeral: true }).catch(() => {});
-    }
-  }
-});
-
-client.on("error", error => console.error("[ZOYA] Discord client error:", error));
-process.on("unhandledRejection", error => console.error("[ZOYA] Unhandled rejection:", error));
-
-client.login(token).catch(error => {
-  console.error("[ZOYA] Login failed:", error);
-  process.exit(1);
-});
+const {Client,GatewayIntentBits,REST,Routes,SlashCommandBuilder,EmbedBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle,StringSelectMenuBuilder}=require("discord.js");
+const token=process.env.DISCORD_TOKEN;if(!token){console.error("[ZOYA] Missing DISCORD_TOKEN");process.exit(1);}
+const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent]});
+const rest=new REST({version:"10"}).setToken(token);
+const pingCommand=new SlashCommandBuilder().setName("ping").setDescription("Check ZOYA BOT status and latency.");
+const helpCommand=new SlashCommandBuilder().setName("help").setDescription("Open the interactive ZOYA command guide.");
+const E={first:"<:1stplace:1581299164925665381>",config:"<a:config:1581298831260254241>",up:"<:ms_statusup:1581298354539733153>",down:"<:statusdown:1581998344547696264>",announce:"<:vm_announce:1581298965343899698>",online:"<a:online:1581298615928885379>",offline:"<a:offline:1581298590016344134>",youtube:"<:youtube:1581597098770571275>",wrench:"<:caze_wrench:1581597032752087101>",crystal:"<:crystal:1581299669210767541>",alex:"<:alex_gamer:1581300368078278717>",ddos:"<:ddos:1581597380086726666>",mc:"<a:minecreft:1581298392271691919>",cpu:"<a:cpu2:1581597384532688908>",contest:"<:contest:1581299396547584001>",boost:"<a:boost:1581997922742960288>",money:"<a:money:1581997617234051134>",sword:"<a:netherite_sword:1581298321362919566>",check:"<:green_check:1581300414131867779>",cross:"<:red_x:1581997772964499490>"};
+const em=(d,t)=>new EmbedBuilder().setColor(0x8B5CF6).setTitle(t||"ZOYA BOT").setDescription(d).setFooter({text:"ZOYA BOT • Command Guide"}).setTimestamp();
+async function pingEmbed(){const on=client.isReady(),con=on&&client.ws.ping>=0;let api="Unavailable";if(con){try{const t=performance.now();await client.rest.get(Routes.user());api=Math.round(performance.now()-t)+"ms";}catch(e){console.error(e);}}return em([E.alex+" **Bot:** "+(on?E.online+" Online":E.offline+" Offline"),E.config+" **Connection:** "+(con?E.up+" Connected":E.down+" Disconnected"),E.crystal+" **Service:** "+E.online+" Running",E.cpu+" **Gateway Ping:** "+(con?Math.round(client.ws.ping)+"ms":"Unavailable"),E.wrench+" **API Latency:** "+api].join("\n"),"ZOYA BOT • PING");}
+const both=a=>a.flatMap(x=>["!"+x,"/"+x]),pre=a=>a.map(x=>"!"+x),sl=a=>a.map(x=>"/"+x);
+const C=[
+{name:"Getting started",emoji:E.first,desc:"Help, navigation and bot information",cmd:["!help","/help","!ping","/ping","!botinfo","/botinfo","!srvinfo","/srvinfo","!serverinfo","/serverinfo","!userinfo","/userinfo","!membercount","/membercount","!members","/members","!bots","/bots","!roles","/roles","!icon","/icon","!avatar","/avatar","!banner","/banner"]},
+{name:"AI Chat",emoji:E.crystal,desc:"Control the server AI chat system",cmd:sl(["ai on","ai off","ai ask","ai image","ai summarize","ai translate","ai chat","ai reset","ai personality","ai model"]).concat(pre(["dontmsg"]))},
+{name:"Server management",emoji:E.config,desc:"Welcome messages, tickets and server logs",cmd:both(["welcome on","welcome off","welcome channel","welcome title","welcome desc","welcome image","welcome color","welcome footer","welcome avatar on","welcome avatar off","welcome preview","welcome reset","announcement","announcement setup","announcement channel","announcement embed","announcement preview","announcement reset"]).concat(sl(["ticket setup","ticket panel","ticket create","ticket close","ticket reopen","ticket delete","ticket add","ticket remove","ticket claim","ticket transcript","ticket category","ticket logs","ticket settings","autorole on","autorole off","autorole add","autorole remove","autorole bots","autorole humans","reactionrole create","reactionrole add","reactionrole remove","reactionrole delete","reactionrole list","logs setup","logs channel","logs messages","logs edits","logs deletes","logs joins","logs leaves","logs roles","logs voice","logs moderation","logs server","logs on","logs off","modlogs setup","modlogs channel","modlogs on","modlogs off","staffrole set","modrole set","adminrole set","verify setup","verify on","verify off","verify panel","verify role","verify logs","verify reset","backup create","backup load","backup list","backup delete","backup info","backup schedule","backup settings"]))},
+{name:"Invites & growth",emoji:E.first,desc:"Invite tracking, member invite stats and leaderboards",cmd:both(["invites on","invites off","invites channel","invites logs","invites leaderboard","invites user","invites check","invites add","invites remove","invites reset","invites fake","invites settings","invites reward add","invites reward remove","invites rewards","invites bonus add","invites bonus remove","invites inviter","invites tracker","invites welcome on","invites welcome off","invites preview","i","in","inviter","inviteinfo"])},
+{name:"Giveaways & community",emoji:E.check,desc:"Giveaways, levels, suggestions and community",cmd:sl(["giveaway start","giveaway end","giveaway reroll","giveaway cancel","giveaway list","giveaway settings","level on","level off","level","rank","xp","xp add","xp remove","xp reset","level leaderboard","level rewards","level reward add","level reward remove","suggest","suggest setup","suggest approve","suggest reject","suggest pending","suggest channel","suggest logs","confession setup","confession submit","confession channel","confession logs","confession anonymous","birthday set","birthday remove","birthday list","birthday setup","marriage","divorce","friend","rep"]).concat(pre(["rep","profile","ship"]))},
+{name:"Moderation",emoji:E.sword,desc:"Manage messages, members and server security",cmd:both(["antinuke on","antinuke off","antinuke setup","antinuke settings","antinuke logs","antinuke set logs","antinuke whitelist add","antinuke whitelist remove","antinuke whitelist list","antinuke whitelist reset","antinuke punishment ban","antinuke punishment kick","antinuke punishment timeout","antinuke punishment strip","antinuke anti-bot on","antinuke anti-bot off","antinuke anti-webhook on","antinuke anti-webhook off","antinuke anti-role on","antinuke anti-role off","antinuke anti-channel on","antinuke anti-channel off","antinuke anti-ban on","antinuke anti-ban off","antinuke anti-kick on","antinuke anti-kick off","antinuke anti-prune on","antinuke anti-prune off","antinuke anti-server on","antinuke anti-server off","antinuke anti-everyone on","antinuke anti-everyone off","antinuke threshold","antinuke reset","antinuke status","antinuke test","automod on","automod off","automod setup","automod settings","automod logs","automod set logs","automod spam on","automod spam off","automod links on","automod links off","automod invites on","automod invites off","automod badwords on","automod badwords off","automod caps on","automod caps off","automod mentions on","automod mentions off","automod emoji on","automod emoji off","automod duplicate on","automod duplicate off","automod massmention on","automod massmention off","automod whitelist add","automod whitelist remove","automod whitelist list","automod punishment","automod threshold","automod reset","automod status"]).concat(sl(["warn","warn list","warn remove","warn clear","warn reason","timeout","untimeout","timeout list","timeout all","timeout reason","kick","ban","unban","softban","tempban","banlist","purge","purge all","purge user","purge bots","purge links","purge embeds","lock","unlock","lockall","unlockall","slowmode","nick","nick reset","role add","role remove","role info","voicemute","voiceunmute","deafen","undeafen","move","disconnect","antiraid on","antiraid off","antiraid settings","antialt on","antialt off","antialt age","antialt punishment","mod warn","mod mute","mod unmute","mod kick","mod ban","mod unban","mod softban","mod tempban","mod history","mod cases","mod reason","mod clearwarns","mod massban","mod masskick","mod unbanall","mod nickname","mod restrict","mod unrestrict"])).concat(pre(["warn","warn list","warn remove","warn clear","timeout","untimeout","timeout list","timeout all","kick","ban","unban","softban","tempban","banlist","purge","purge all","purge user","purge bots","purge links","purge embeds","lock","unlock","lockall","unlockall","slowmode","nick","nick reset","role add","role remove","role info","voicemute","voiceunmute","deafen","undeafen","move","disconnect","antiraid on","antiraid off","antiraid settings","automod on","automod off","automod settings","modlogs setup","modlogs channel","modlogs on","modlogs off","staffrole set","modrole set","adminrole set"]))},
+{name:"Voice & Music",emoji:E.mc,desc:"SoundCloud music playback and voice channel tools",cmd:both(["play","pause","resume","stop","skip","previous","volume","queue","nowplaying","shuffle","loop","remove","clear","leave","join","seek","lyrics","autoplay","247","vcafk on","vcafk off","vcafk set channel"])},
+{name:"Utility & extras",emoji:E.wrench,desc:"Server tools, profile utilities and extra features",cmd:both(["dontmsg","i","in","srvinfo","serverinfo","userinfo","avatar","banner","membercount","members","bots","roles","boost","boosters","inviter","inviteinfo","icon","firstmsg","snipe","editsnipe","calc","translate","quote","8ball","ship","rep","profile","color","say"]).concat(sl(["servericon","serverbanner","servercreated","roleinfo","channelinfo","emojiinfo","emojilist","stickerinfo","inrole","firstmessage","permissions"]))}
+];
+const SIZE=12;
+function home(){const total=C.reduce((n,x)=>n+x.cmd.length,0),a=["**WELCOME TO ZOYA — YOUR SERVER'S SMART DISCORD BOT.**","Choose a category below, or use **Next** to explore the guide.","",E.first+" **COMMANDS**\n"+total+" to explore",E.config+" **CATEGORIES**\n"+C.length+" collections",E.up+" **YOUR ACCESS**\nPublic commands + server-admin tools",""];C.forEach(x=>a.push(x.emoji+" **"+x.name+"**\n"+x.desc+"\n"+x.cmd.length+" commands"));return em(a.join("\n"),"ZOYA / COMMAND GUIDE");}
+function catPage(c,p){const max=Math.max(1,Math.ceil(c.cmd.length/SIZE)),items=c.cmd.slice(p*SIZE,(p+1)*SIZE);return em(c.desc+"\n\n"+items.map((x,i)=>(p*SIZE+i+1)+". "+x).join("\n")+"\n\n**Page "+(p+1)+"/"+max+" • "+c.cmd.length+" commands**",c.emoji+" "+c.name);}
+function controls(ci,p){const menu=new StringSelectMenuBuilder().setCustomId("zh_cat").setPlaceholder("Choose a command category").addOptions(C.map((x,i)=>({label:x.name,description:x.desc,value:String(i)})));const row1=new ActionRowBuilder().addComponents(menu);const row2=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("zh_back").setLabel("Back").setStyle(ButtonStyle.Secondary).setDisabled(ci<0||p===0),new ButtonBuilder().setCustomId("zh_home").setLabel("Home").setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId("zh_next").setLabel("Next").setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId("zh_refresh").setLabel("Refresh").setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId("zh_close").setLabel("Close").setStyle(ButtonStyle.Danger));const rows=[row1,row2],url=process.env.SUPPORT_SERVER_URL;if(url&&/^https:\/\/(discord\.gg|discord\.com\/invite)\//.test(url))rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel("Support Server").setStyle(ButtonStyle.Link).setURL(url)));return rows;}
+async function showHelp(target,slash){const msg=slash?await target.reply({embeds:[home()],components:controls(-1,0),fetchReply:true}):await target.reply({embeds:[home()],components:controls(-1,0)});const uid=slash?target.user.id:target.author.id;let ci=-1,p=0;const col=msg.createMessageComponentCollector({time:600000,filter:i=>i.user.id===uid});col.on("collect",async i=>{if(i.customId==="zh_close"){col.stop("closed");return i.update({content:E.check+" Help menu closed.",embeds:[],components:[]});}if(i.customId==="zh_home"){ci=-1;p=0;}else if(i.customId==="zh_cat"){ci=Number(i.values[0]);p=0;}else if(i.customId==="zh_next"){if(ci<0)ci=0;else p=Math.min(p+1,Math.max(0,Math.ceil(C[ci].cmd.length/SIZE)-1));}else if(i.customId==="zh_back")p=Math.max(0,p-1);else if(i.customId==="zh_refresh")p=0;await i.update({embeds:[ci<0?home():catPage(C[ci],p)],components:controls(ci,p)});});col.on("end",async(_,r)=>{if(r!=="closed")await msg.edit({components:[]}).catch(()=>{});});}
+client.once("ready",async()=>{console.log("[ZOYA] Logged in as "+client.user.tag);try{await rest.put(Routes.applicationCommands(client.user.id),{body:[pingCommand.toJSON(),helpCommand.toJSON()]});console.log("[ZOYA] Registered /ping and /help.");}catch(e){console.error("[ZOYA] Slash registration failed:",e);}});
+client.on("messageCreate",async m=>{if(m.author.bot||!m.guild)return;const cmd=m.content.trim().toLowerCase();try{if(cmd==="!ping")await m.reply({embeds:[await pingEmbed()],allowedMentions:{repliedUser:false}});else if(cmd==="!help")await showHelp(m,false);}catch(e){console.error("[ZOYA] Prefix command failed:",e);await m.reply({embeds:[em(E.cross+" Command failed. Please try again.","ZOYA BOT • ERROR")]}).catch(()=>{});}});
+client.on("interactionCreate",async i=>{if(!i.isChatInputCommand())return;try{if(i.commandName==="ping")await i.reply({embeds:[await pingEmbed()]});else if(i.commandName==="help")await showHelp(i,true);}catch(e){console.error("[ZOYA] Slash command failed:",e);const err=em(E.cross+" Command could not be completed. Please try again.","ZOYA BOT • ERROR");if(i.deferred)await i.editReply({embeds:[err]}).catch(()=>{});else if(!i.replied)await i.reply({embeds:[err],ephemeral:true}).catch(()=>{});}});
+client.on("error",e=>console.error("[ZOYA] Discord client error:",e));process.on("unhandledRejection",e=>console.error("[ZOYA] Unhandled rejection:",e));client.login(token).catch(e=>{console.error("[ZOYA] Login failed:",e);process.exit(1);});
