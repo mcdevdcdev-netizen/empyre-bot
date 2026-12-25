@@ -81,7 +81,7 @@ function attach(client) {
     if (!oldS.channelId && newS.channelId) sendLog(m.guild, "voice", "**Joined voice channel**\nMember: " + m.user.tag + "\nChannel: <#" + newS.channelId + ">");
     else if (oldS.channelId && !newS.channelId) sendLog(m.guild, "voice", "**Left voice channel**\nMember: " + m.user.tag + "\nChannel: <#" + oldS.channelId + ">");
     else if (oldS.channelId !== newS.channelId) sendLog(m.guild, "voice", "**Moved voice channel**\nMember: " + m.user.tag + "\nFrom: <#" + oldS.channelId + ">\nTo: <#" + newS.channelId + ">");
-    else if (oldS.serverMute !== newS.serverMute || oldS.serverDeaf !== newS.serverDeaf) sendLog(m.guild, "voice", "**Voice moderation changed**\nMember: " + m.user.tag + "\nServer muted: " + newS.serverMute + "\nServer deafened: " + newS.serverDeaf);
+    else if (oldS.serverMute !== newS.serverMute || oldS.serverDeaf !== newS.serverDeaf || oldS.selfMute !== newS.selfMute || oldS.selfDeaf !== newS.selfDeaf) sendLog(m.guild, "voice", "**Voice mute/deafen changed**\nMember: " + m.user.tag + "\nServer muted: " + newS.serverMute + "\nServer deafened: " + newS.serverDeaf + "\nSelf muted: " + newS.selfMute + "\nSelf deafened: " + newS.selfDeaf);
   });
   client.on("roleCreate", r => sendLog(r.guild, "server", "**Role created**\n" + r.name + " (" + r.id + ")"));
   client.on("roleDelete", r => sendLog(r.guild, "server", "**Role deleted**\n" + r.name + " (" + r.id + ")"));
@@ -161,7 +161,7 @@ async function prefix(message, args, em) {
     return reply("<a:online:1581298615928885379> **Server logging is now ON.**");
   }
   if (action === "off") { cfg.logs.enabled = false; save(); return reply("<a:offline:1581298590016344134> **Server logging is now OFF.** Your LOGS category and channels were kept."); }
-  if (action === "status") return reply("<a:config:1581298831260254241> **LOGS STATUS**\nStatus: " + (cfg.logs.enabled ? "ON" : "OFF") + "\nConfigured channels: " + Object.keys(cfg.logs.channels || {}).length + "/7");
+  if (action === "status") return reply("<a:config:1581298831260254241> **LOGS STATUS**\nStatus: " + (cfg.logs.enabled ? "ON" : "OFF") + "\nConfigured channels: " + Object.keys(cfg.logs.channels || {}).length + "/7" + "\n" + Object.entries(cfg.logs.channels || {}).map(([k,v]) => k.toUpperCase() + ": <#" + v + ">").join("\n"));
   if (action === "verify") {
     const sub = (parts.shift() || "").toLowerCase();
     const roleText = parts.join(" ").trim();
