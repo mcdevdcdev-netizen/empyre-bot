@@ -26,24 +26,57 @@ function makeEmbed(text, title) {
 async function sendLog(guild, kind, text) {
   const cfg = guildCfg(guild.id).logs;
   if (!cfg.enabled) return;
-  const channelId = cfg.channels?.[kind] || cfg.channelId;
+  const channelId = cfg.channels?.[kind] || "";
   if (!channelId) return;
   const ch = await guild.channels.fetch(channelId).catch(() => null);
-  if (ch && ch.isTextBased() && ch.isSendable()) await ch.send({ embeds: [makeEmbed(text, "SERVER " + kind.toUpperCase() + " LOG")] }).catch(e => console.error("[ZOYA] Log send failed:", e.message));
+  if (ch && ch.isTextBased() && ch.isSendable()) await ch.send({ embeds: [makeEmbed(text, "ZOYA " + kind.toUpperCase() + " LOG")] }).catch(e => console.error("[ZOYA] Log send failed:", e.message));
 }
 function attach(client) {
+  client.on("messageCreate", m => {
+    if (!m.guild || !m.author?.bot) return;
+    const cfg = guildCfg(m.guild.id).logs;
+    if (Object.values(cfg.channels || {}).includes(m.channelId)) return;
+    sendLog(m.guild, "bots", "**Bot message sent**\\nBot: " + m.author.tag + " (" + m.author.id + ")\\nChannel: <#" + m.channelId + ">\\nContent: " + String(m.content || "[embed/attachment]").slice(0, 900));
+  });
   client.on("messageDelete", m => {
-    if (m.guild && !m.author?.bot) sendLog(m.guild, "messages", "**Message deleted**\nChannel: <#" + m.channelId + ">\nAuthor: " + (m.author ? m.author.tag : "Unknown") + "\nContent: " + String(m.content || "Unavailable").slice(0, 1200));
+    if (!m.guild) return;
+    const cfg = guildCfg(m.guild.id).logs;
+    if (Object.values(cfg.channels || {}).includes(m.channelId)) return;
+    const kind = m.author?.bot ? "bots" : "messages";
+    sendLog(m.guild, kind, "**Message deleted**\\nChannel: <#" + m.channelId + ">\\nAuthor: " + (m.author ? m.author.tag : "Unknown") + "\\nContent: " + String(m.content || "Unavailable").slice(0, 1200));
   });
   client.on("messageUpdate", (oldM, newM) => {
-    if (newM.guild && !newM.author?.bot && oldM.content !== newM.content) sendLog(newM.guild, "messages", "**Message edited**\nChannel: <#" + newM.channelId + ">\nAuthor: " + (newM.author ? newM.author.tag : "Unknown") + "\nBefore: " + String(oldM.content || "Unavailable").slice(0, 500) + "\nAfter: " + String(newM.content || "Unavailable").slice(0, 500));
+    if (!newM.guild || oldM.content === newM.content) return;
+    const cfg = guildCfg(newM.guild.id).logs;
+    if (Object.values(cfg.channels || {}).includes(newM.channelId)) return;
+    const kind = newM.author?.bot ? "bots" : "messages";
+    sendLog(newM.guild, kind, "**Message edited**\\nChannel: <#" + newM.channelId + ">\\nAuthor: " + (newM.author ? newM.author.tag : "Unknown") + "\\nBefore: " + String(oldM.content || "Unavailable").slice(0, 500) + "\\nAfter: " + String(newM.content || "Unavailable").slice(0, 500));
   });
-  client.on("guildMemberAdd", m => sendLog(m.guild, "members", "**Member joined**\n" + m.user.tag + " (" + m.id + ")"));
-  client.on("guildMemberRemove", m => sendLog(m.guild, "members", "**Member left**\n" + m.user.tag + " (" + m.id + ")"));
-  client.on("roleCreate", r => sendLog(r.guild, "server", "**Role created**\n" + r.name + " (" + r.id + ")"));
-  client.on("roleDelete", r => sendLog(r.guild, "server", "**Role deleted**\n" + r.name + " (" + r.id + ")"));
-  client.on("channelCreate", c => { if (c.guild) sendLog(c.guild, "server", "**Channel created**\n" + c.name + " (" + c.id + ")"); });
-  client.on("channelDelete", c => { if (c.guild) sendLog(c.guild, "server", "**Channel deleted**\n" + c.name + " (" + c.id + ")"); });
+  client.on("guildMemberAdd", m => sendLog(m.guild, "members", "**Member joined**\\n" + m.user.tag + " (" + m.id + ")"));
+  client.on("guildMemberRemove", m => sendLog(m.guild, "members", "**Member left**\\n" + m.user.tag + " (" + m.id + ")"));
+  client.on("guildBanAdd", ban => sendLog(ban.guild, "moderation", "**Member banned**\\nUser: " + ban.user.tag + " (" + ban.user.id + ")"));
+  client.on("guildBanRemove", ban => sendLog(ban.guild, "moderation", "**Member unbanned**\\nUser: " + ban.user.tag + " (" + ban.user.id + ")"));
+  client.on("guildMemberUpdate", (oldM, newM) => {
+    if (oldM.nickname !== newM.nickname) sendLog(newM.guild, "moderation", "**Nickname changed**\\nMember: " + newM.user.tag + "\\nBefore: " + (oldM.nickname || "None") + "\\nAfter: " + (newM.nickname || "None"));
+    const before = oldM.roles.cache, after = newM.roles.cache;
+    const added = after.filter(r => !before.has(r.id)).map(r => r.name);
+    const removed = before.filter(r => !after.has(r.id)).map(r => r.name);
+    if (added.length || removed.length) sendLog(newM.guild, "moderation", "**Member roles updated**\\nMember: " + newM.user.tag + "\\nAdded: " + (added.join(", ") || "None") + "\\nRemoved: " + (removed.join(", ") || "None"));
+    if (oldM.communicationDisabledUntilTimestamp !== newM.communicationDisabledUntilTimestamp) sendLog(newM.guild, "moderation", "**Timeout updated**\\nMember: " + newM.user.tag + "\\nTimeout: " + (newM.communicationDisabledUntil ? newM.communicationDisabledUntil.toISOString() : "Removed"));
+  });
+  client.on("voiceStateUpdate", (oldS, newS) => {
+    const m = newS.member || oldS.member;
+    if (!m) return;
+    if (!oldS.channelId && newS.channelId) sendLog(m.guild, "voice", "**Joined voice channel**\\nMember: " + m.user.tag + "\\nChannel: <#" + newS.channelId + ">");
+    else if (oldS.channelId && !newS.channelId) sendLog(m.guild, "voice", "**Left voice channel**\\nMember: " + m.user.tag + "\\nChannel: <#" + oldS.channelId + ">");
+    else if (oldS.channelId !== newS.channelId) sendLog(m.guild, "voice", "**Moved voice channel**\\nMember: " + m.user.tag + "\\nFrom: <#" + oldS.channelId + ">\\nTo: <#" + newS.channelId + ">");
+    else if (oldS.serverMute !== newS.serverMute || oldS.serverDeaf !== newS.serverDeaf) sendLog(m.guild, "voice", "**Voice moderation changed**\\nMember: " + m.user.tag + "\\nServer muted: " + newS.serverMute + "\\nServer deafened: " + newS.serverDeaf);
+  });
+  client.on("roleCreate", r => sendLog(r.guild, "server", "**Role created**\\n" + r.name + " (" + r.id + ")"));
+  client.on("roleDelete", r => sendLog(r.guild, "server", "**Role deleted**\\n" + r.name + " (" + r.id + ")"));
+  client.on("channelCreate", c => { if (c.guild) sendLog(c.guild, "server", "**Channel created**\\n" + c.name + " (" + c.id + ")"); });
+  client.on("channelDelete", c => { if (c.guild) sendLog(c.guild, "server", "**Channel deleted**\\n" + c.name + " (" + c.id + ")"); });
+  client.on("guildUpdate", (oldG, newG) => { if (oldG.name !== newG.name || oldG.icon !== newG.icon) sendLog(newG, "server", "**Server updated**\\nName: " + oldG.name + " → " + newG.name); });
 }
 async function setupLogs(message, cfg, reply) {
   const guild = message.guild;
@@ -58,9 +91,12 @@ async function setupLogs(message, cfg, reply) {
   }
   if (!category) category = await guild.channels.create({ name: categoryName, type: ChannelType.GuildCategory, reason: "ZOYA BOT automatic logs setup" });
   const specs = [
-    ["messages", "✿ㆍ『📋』ㆍᴍᴇssᴀɢᴇ-ʟᴏɢs"],
-    ["members", "✿ㆍ『📋』ㆍᴍᴇᴍʙᴇʀ-ʟᴏɢs"],
-    ["server", "✿ㆍ『📋』ㆍsᴇʀᴠᴇʀ-ʟᴏɢs"]
+    ["server", "✿・server-logs"],
+    ["messages", "✿・message-logs"],
+    ["voice", "✿・voice-logs"],
+    ["moderation", "✿・mod-logs"],
+    ["bots", "✿・bot-logs"],
+    ["members", "✿・join-leave-logs"]
   ];
   const channels = {};
   for (const [key, name] of specs) {
@@ -98,6 +134,7 @@ async function prefix(message, args, em) {
     return reply("<a:online:1581298615928885379> **Server logging is now ON.**");
   }
   if (action === "off") { cfg.logs.enabled = false; save(); return reply("<a:offline:1581298590016344134> **Server logging is now OFF.** Your LOGS category and channels were kept."); }
+  if (action === "status") return reply("<a:config:1581298831260254241> **LOGS STATUS**\\nStatus: " + (cfg.logs.enabled ? "ON" : "OFF") + "\\nConfigured channels: " + Object.keys(cfg.logs.channels || {}).length + "/6");
   if (action === "verify") {
     const sub = (parts.shift() || "").toLowerCase();
     const roleText = parts.join(" ").trim();
@@ -128,7 +165,8 @@ async function logsSlash(interaction, action, em) {
     cfg.logs.enabled = true; save(); return reply("<a:online:1581298615928885379> **Server logging is now ON.**");
   }
   if (action === "off") { cfg.logs.enabled = false; save(); return reply("<a:offline:1581298590016344134> **Server logging is now OFF.** Your LOGS category and channels were kept."); }
-  return reply("Choose setup, on or off.");
+  if (action === "status") return reply("<a:config:1581298831260254241> **LOGS STATUS**\\nStatus: " + (cfg.logs.enabled ? "ON" : "OFF") + "\\nConfigured channels: " + Object.keys(cfg.logs.channels || {}).length + "/6");
+  return reply("Choose setup, on, off or status.");
 }
 async function handleInteraction(i) {
   if (!i.isButton() || i.customId !== "zoya_verify") return false;
