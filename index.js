@@ -54,12 +54,13 @@ async function getPingEmbed() {
 
   const gatewayPing = connected ? `${Math.round(client.ws.ping)}ms` : "Unavailable";
 
+  // Use standard Unicode emoji so no custom-server emoji permissions or IDs are needed.
   const description = [
-    `${online ? "<:ms_statusup:1581298354539733153>" : "<:statusdown:1581998344547336264>"} **Bot:** ${online ? "Online" : "Offline"}`,
-    `${connected ? "<:green_check:1581300414131867779>" : "<:statusdown:1581998344547336264>"} **Connection:** ${connected ? "Connected" : "Disconnected"}`,
-    `${serviceRunning ? "<:ms_statusup:1581298354539733153>" : "<:statusdown:1581998344547336264>"} **Service:** ${serviceRunning ? "Running" : "Stopped"}`,
-    `<:config:1581298831260254241> **Ping:** ${gatewayPing}`,
-    `<:config:1581298831260254241> **API Latency:** ${apiLatency}`
+    `${online ? "🤖" : "⛔"} **Bot:** ${online ? "Online" : "Offline"}`,
+    `${connected ? "🔌" : "❌"} **Connection:** ${connected ? "Connected" : "Disconnected"}`,
+    `${serviceRunning ? "⚙️" : "🛑"} **Service:** ${serviceRunning ? "Running" : "Stopped"}`,
+    `📡 **Ping:** ${gatewayPing}`,
+    `🌐 **API Latency:** ${apiLatency}`
   ].join("\n");
 
   return makeEmbed(description, "ZOYA BOT • PING");
@@ -99,7 +100,7 @@ client.on("interactionCreate", async interaction => {
   } catch (error) {
     console.error("[ZOYA] /ping failed:", error);
     const errorEmbed = makeEmbed(
-      "<:statusdown:1581998344547336264> Ping check could not be completed. Please try again.",
+      "❌ Ping check could not be completed. Please try again.",
       "ZOYA BOT • ERROR"
     );
     if (interaction.deferred) {
