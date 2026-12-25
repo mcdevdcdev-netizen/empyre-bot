@@ -40,14 +40,20 @@ function attach(client) {
     if (Object.values(cfg.channels || {}).includes(m.channelId)) return;
     sendLog(m.guild, "bots", "**Bot message sent**\nBot: " + m.author.tag + " (" + m.author.id + ")\nChannel: <#" + m.channelId + ">\nContent: " + String(m.content || "[embed/attachment]").slice(0, 900));
   });
-  client.on("messageDelete", m => {
+  client.on("messageDeleteBulk", (messages, channel) => {
+    if (channel.guild) sendLog(channel.guild, "messages", "**Bulk message deletion**\\nChannel: <#" + channel.id + ">\\nMessages deleted: " + messages.size);
+  });
+  client.on("messageDelete", async m => {
+    if (m.partial) m = await m.fetch().catch(() => m);
     if (!m.guild) return;
     const cfg = guildCfg(m.guild.id).logs;
     if (Object.values(cfg.channels || {}).includes(m.channelId)) return;
     const kind = m.author?.bot ? "bots" : "messages";
     sendLog(m.guild, kind, "**Message deleted**\nChannel: <#" + m.channelId + ">\nAuthor: " + (m.author ? m.author.tag : "Unknown") + "\nContent: " + String(m.content || "Unavailable").slice(0, 1200));
   });
-  client.on("messageUpdate", (oldM, newM) => {
+  client.on("messageUpdate", async (oldM, newM) => {
+    if (oldM.partial) oldM = await oldM.fetch().catch(() => oldM);
+    if (newM.partial) newM = await newM.fetch().catch(() => newM);
     if (!newM.guild || oldM.content === newM.content) return;
     const cfg = guildCfg(newM.guild.id).logs;
     if (Object.values(cfg.channels || {}).includes(newM.channelId)) return;
@@ -86,6 +92,7 @@ async function setupLogs(message, cfg, reply) {
   const guild = message.guild;
   const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
   if (!me || !me.permissions.has(PermissionsBitField.Flags.ManageChannels)) return reply("I need **Manage Channels** permission to create and configure the LOGS category.");
+  await guild.channels.fetch().catch(e => console.error("[ZOYA] Could not refresh guild channels:", e.message));
   const categoryName = "ㆍ✿ㆍLOGS";
   let category = cfg.logs.categoryId ? await guild.channels.fetch(cfg.logs.categoryId).catch(() => null) : null;
   if (!category || category.type !== ChannelType.GuildCategory) category = guild.channels.cache.find(c => c.type === ChannelType.GuildCategory && c.name === categoryName) || null;
@@ -99,6 +106,11 @@ async function setupLogs(message, cfg, reply) {
   });
   await category.permissionOverwrites.edit(guild.roles.everyone.id, { ViewChannel: false }).catch(e => console.error("[ZOYA] Could not make logs category private:", e.message));
   await category.permissionOverwrites.edit(me.id, { ViewChannel: true, SendMessages: true, EmbedLinks: true, ReadMessageHistory: true, ManageChannels: true }).catch(e => console.error("[ZOYA] Could not grant bot log permissions:", e.message));
+  for (const role of guild.roles.cache.values()) {
+    if (role.id !== guild.id && (role.permissions.has(PermissionsBitField.Flags.ManageGuild) || role.permissions.has(PermissionsBitField.Flags.Administrator))) {
+      await category.permissionOverwrites.edit(role.id, { ViewChannel: true, ReadMessageHistory: true }).catch(e => console.error("[ZOYA] Could not grant log access to " + role.name + ":", e.message));
+    }
+  }
   const specs = [
     ["server", "✿・server-logs"], ["messages", "✿・message-logs"], ["voice", "✿・voice-logs"],
     ["moderation", "✿・mod-logs"], ["bots", "✿・bot-logs"], ["members", "✿・join-leave-logs"],
@@ -167,8 +179,9 @@ async function prefix(message, args, em) {
 async function logsSlash(interaction, action, em) {
   const perms = interaction.memberPermissions;
   if (!perms?.has(PermissionsBitField.Flags.ManageGuild) && !perms?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ embeds: [em("You need Manage Server permission.", "ZOYA • SECURITY")], ephemeral: true });
+  await interaction.deferReply({ ephemeral: true });
   const cfg = guildCfg(interaction.guild.id);
-  const reply = text => interaction.reply({ embeds: [em(text, "ZOYA • SECURITY")], ephemeral: true });
+  const reply = text => interaction.editReply({ embeds: [em(text, "ZOYA • SECURITY")] });
   if (action === "setup") return setupLogs({ guild: interaction.guild, channel: interaction.channel, member: interaction.member, reply }, cfg, reply);
   if (action === "on") {
     if (Object.keys(cfg.logs.channels || {}).length !== 7) return reply("Run **/logs setup** first. All 7 log channels must be configured.");
