@@ -59,6 +59,8 @@ C.push({
  ])
 });
 
+const utilityCategory = C.find(category => category.name === "Utility & extras");
+if (utilityCategory) utilityCategory.cmd = both(["calc","8ball","ship","color","boosters","servericon","serverbanner","servercreated","roleinfo","channelinfo","permissions","snipe","editsnipe"]);
 const HIDDEN_HELP_COMMANDS = new Set(["!announcement","/announcement","!announcement setup","/announcement setup","!announcement channel","/announcement channel","!announcement embed","/announcement embed","!announcement preview","/announcement preview","!announcement reset","/announcement reset","/logs channel","/logs messages","/logs edits","/logs deletes","/logs joins","/logs leaves","/logs roles","/logs voice","/logs moderation","/logs server","/staffrole set","/modrole set","/adminrole set","/verify setup","/verify on","/verify off","/verify panel","/verify role","/verify logs","/verify reset","/backup create","/backup load","/backup list","/backup delete","/backup info","/backup schedule","/backup settings"])
 for (const category of C) category.cmd = category.cmd.filter(command => !HIDDEN_HELP_COMMANDS.has(command));
 const moderationCategory = C.find(category => category.name === "Moderation");
