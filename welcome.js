@@ -119,7 +119,7 @@ async function interaction(i, E, em) {
     cfg.color = color;
   } else if (sub === "footer") cfg.footer = i.options.getString("text");
   else if (sub === "avatar") cfg.avatar = i.options.getBoolean("enabled");
-  else if (sub === "preview") return i.reply({ embeds: [embed(i.member, cfg)], allowedMentions: { users: [], roles: [], everyone: false } });
+  else if (sub === "preview") { const member = await i.guild.members.fetch(i.user.id); return i.reply({ embeds: [embed(member, cfg)], allowedMentions: { users: [], roles: [], everyone: false } }); }
   else if (sub === "reset") {
     settings[i.guild.id] = { ...DEFAULT }; save();
     return i.reply({ embeds: [em("Default welcome design restored. Set a channel, then enable it.", "ZOYA • WELCOME")] });
