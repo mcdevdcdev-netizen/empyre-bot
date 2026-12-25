@@ -108,6 +108,7 @@ async function setupLogs(message, cfg, reply) {
       channel = guild.channels.cache.find(c => c.type === ChannelType.GuildText && c.parentId === category.id && c.name === name) || null;
     }
     if (!channel) channel = await guild.channels.create({ name, type: ChannelType.GuildText, parent: category.id, reason: "ZOYA BOT automatic logs setup" });
+    else if (channel.name !== name) await channel.setName(name, "ZOYA BOT standardize log channel names");
     channels[key] = channel.id;
   }
   cfg.logs.categoryId = category.id;
