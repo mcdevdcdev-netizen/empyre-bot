@@ -104,11 +104,11 @@ async function prefix(message, args, E, em) {
     return reply("Default welcome design restored. Set a channel, then use !welcome on.");
   } else return reply("Commands: !welcome setup • channel • title • desc • image • color • footer • avatar on/off • preview • test • status • on/off • reset");
   settings[message.guild.id] = cfg; save();
-  return reply("Welcome settings saved.");
+  return reply("<:contest:1581299396547584001> Welcome settings saved.");
 }
 
 async function interaction(i, E, em) {
-  if (!i.guild) return i.reply({ content: "This command only works inside a server.", ephemeral: true });
+  if (!i.guild) return i.reply({ embeds: [em("<:crystal:1581299669210767541> This command only works inside a server.", "ZOYA • WELCOME")], ephemeral: true });
   if (!i.memberPermissions?.has("ManageGuild") && !i.memberPermissions?.has("Administrator")) {
     return i.reply({ embeds: [em("You need Manage Server permission.", "ZOYA • WELCOME")], ephemeral: true });
   }
@@ -117,17 +117,17 @@ async function interaction(i, E, em) {
   if (sub === "on" || sub === "off") cfg.enabled = sub === "on";
   else if (sub === "channel") {
     const ch = i.options.getChannel("channel");
-    if (!ch.isTextBased() || !ch.isSendable()) return i.reply({ content: "Choose a sendable text channel.", ephemeral: true });
+    if (!ch.isTextBased() || !ch.isSendable()) return i.reply({ embeds: [em("<:crystal:1581299669210767541> Choose a sendable text channel.", "ZOYA • WELCOME")], ephemeral: true });
     cfg.channelId = ch.id;
   } else if (sub === "title") cfg.title = i.options.getString("text");
   else if (sub === "desc") cfg.description = i.options.getString("text");
   else if (sub === "image") {
     const url = i.options.getString("url");
-    if (!/^https?:\/\//i.test(url)) return i.reply({ content: "Use a valid HTTP/HTTPS URL.", ephemeral: true });
+    if (!/^https?:\/\//i.test(url)) return i.reply({ embeds: [em("<:crystal:1581299669210767541> Use a valid HTTP/HTTPS URL.", "ZOYA • WELCOME")], ephemeral: true });
     cfg.image = url;
   } else if (sub === "color") {
     const color = i.options.getString("hex").replace(/^#/, "").toUpperCase();
-    if (!/^[0-9A-F]{6}$/.test(color)) return i.reply({ content: "Use a six-digit HEX colour.", ephemeral: true });
+    if (!/^[0-9A-F]{6}$/.test(color)) return i.reply({ embeds: [em("<:crystal:1581299669210767541> Use a six-digit HEX colour.", "ZOYA • WELCOME")], ephemeral: true });
     cfg.color = color;
   } else if (sub === "footer") cfg.footer = i.options.getString("text");
   else if (sub === "avatar") cfg.avatar = i.options.getBoolean("enabled");
@@ -144,10 +144,10 @@ async function interaction(i, E, em) {
   else if (sub === "preview") { const member = await i.guild.members.fetch(i.user.id); return i.reply({ embeds: [embed(member, cfg)], allowedMentions: { users: [], roles: [], everyone: false } }); }
   else if (sub === "reset") {
     settings[i.guild.id] = { ...DEFAULT }; save();
-    return i.reply({ embeds: [em("Default welcome design restored. Set a channel, then enable it.", "ZOYA • WELCOME")] });
+    return i.reply({ embeds: [em("<:contest:1581299396547584001> Default welcome design restored. Set a channel, then enable it.", "ZOYA • WELCOME")] });
   }
   settings[i.guild.id] = cfg; save();
-  return i.reply({ embeds: [em("Welcome settings saved.", "ZOYA • WELCOME")] });
+  return i.reply({ embeds: [em("<:contest:1581299396547584001> Welcome settings saved.", "ZOYA • WELCOME")] });
 }
 
 async function onJoin(member) {
