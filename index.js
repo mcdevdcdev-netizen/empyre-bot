@@ -45,11 +45,17 @@ const C=[
 {name:"Voice & Music",emoji:"<a:minecreft:1581298392271691919>",desc:"SoundCloud music playback and voice channel tools",cmd:both(["play","pause","resume","stop","skip","previous","volume","queue","nowplaying","shuffle","loop","remove","clear","leave","join","seek","lyrics","autoplay","247","vcafk on","vcafk off","vcafk set channel"])},
 {name:"Utility & extras",emoji:"<:caze_wrench:1581597032752087101>",desc:"Server tools, profile utilities and extra features",cmd:both(["dontmsg","i","in","srvinfo","serverinfo","userinfo","avatar","banner","membercount","members","bots","roles","boost","boosters","inviter","inviteinfo","icon","firstmsg","snipe","editsnipe","calc","translate","quote","8ball","ship","rep","profile","color","say"]).concat(sl(["servericon","serverbanner","servercreated","roleinfo","channelinfo","emojiinfo","emojilist","stickerinfo","inrole","firstmessage","permissions"]))}
 ];
-C.splice(1, 0,
-{name:"Welcome",emoji:"<:1stplace:1581299164925665381>",desc:"Welcome messages, channel settings and message previews",cmd:both(["welcome on","welcome off","welcome channel #channel","welcome title","welcome desc","welcome image","welcome color","welcome footer","welcome avatar on/off","welcome preview","welcome test","welcome status","welcome setup","welcome reset"])},
-{name:"Verification",emoji:"<:green_check:1581300414131867779>",desc:"Member verification panel and verified role setup",cmd:both(["verify setup","verify panel","verify role @role","verify off"])},
-{name:"Server logs",emoji:"<a:config:1581298831260254241>",desc:"Seven log channels, logging controls and status",cmd:both(["logs setup","logs on","logs off","logs status"])}
-);
+C.push({
+ name:"Server Management",
+ emoji:"<a:config:1581298831260254241>",
+ desc:"Welcome, verification and server logging controls",
+ cmd:both([
+  "welcome on","welcome off","welcome channel #channel","welcome title","welcome desc","welcome image","welcome color","welcome footer","welcome avatar on/off","welcome preview","welcome test","welcome status","welcome setup","welcome reset",
+  "verify setup","verify panel","verify role @role","verify off",
+  "logs setup","logs on","logs off","logs status"
+ ])
+});
+
 const HIDDEN_HELP_COMMANDS = new Set(["!announcement","/announcement","!announcement setup","/announcement setup","!announcement channel","/announcement channel","!announcement embed","/announcement embed","!announcement preview","/announcement preview","!announcement reset","/announcement reset","/logs channel","/logs messages","/logs edits","/logs deletes","/logs joins","/logs leaves","/logs roles","/logs voice","/logs moderation","/logs server","/modlogs setup","/modlogs channel","/modlogs on","/modlogs off","/staffrole set","/modrole set","/adminrole set","/verify setup","/verify on","/verify off","/verify panel","/verify role","/verify logs","/verify reset","/backup create","/backup load","/backup list","/backup delete","/backup info","/backup schedule","/backup settings"])
 for (const category of C) category.cmd = category.cmd.filter(command => !HIDDEN_HELP_COMMANDS.has(command));
 const moderationCategory = C.find(category => category.name === "Moderation");
@@ -66,26 +72,16 @@ const SIZE=12;
 function home(){
  const total=C.reduce((n,x)=>n+x.cmd.length,0);
  const lines=[
-  "**WELCOME TO ZOYA BOT**",
-  "Your command center for server tools, moderation, community features and bot settings.",
+  "**ZOYA BOT HELP MENU**",
+  "Select a category below to view its commands.",
   "",
-  E.first+" **COMMAND LIBRARY**",
-  "**"+total+" commands** across **"+C.length+" categories**",
-  "",
-  E.config+" **QUICK ACCESS**",
-  "`!help` / `/help` — Open this menu",
-  "`!ping` / `/ping` — Check bot status",
-  "`!botinfo` / `/botinfo` — Bot information",
-  "",
-  "**CHOOSE A CATEGORY BELOW**"
+  "**TOTAL COMMANDS:** "+total,
+  "**CATEGORIES:** "+C.length,
+  ""
  ];
- for(let i=0;i<C.length;i++){
-  const c=C[i];
-  lines.push(c.emoji+" **"+c.name+"**  •  "+c.cmd.length+" commands");
-  lines.push(c.desc);
- }
- lines.push("","**HOW TO NAVIGATE**","Select a category, then use **Back** and **Next** to browse its command pages. **Home** returns here; **Refresh** resets the current page; **Close** dismisses the menu.","","**PREFIXES**  `!` prefix commands  •  `/` slash commands");
- return em(lines.join("\n"),"ZOYA BOT • COMMAND CENTER");
+ C.forEach((x,i)=>lines.push((i+1)+". "+x.emoji+" **"+x.name+"** — "+x.cmd.length+" commands"));
+ lines.push("","Use the category menu to browse commands.","Prefix: `!`  •  Slash: `/`");
+ return em(lines.join("\n"),"ZOYA BOT • HELP");
 }
 function catPage(c,p){const max=Math.max(1,Math.ceil(c.cmd.length/SIZE)),items=c.cmd.slice(p*SIZE,(p+1)*SIZE);return em(c.desc+"\n\n"+items.map((x,i)=>(p*SIZE+i+1)+". "+x).join("\n")+"\n\n**Page "+(p+1)+"/"+max+" • "+c.cmd.length+" commands**",c.emoji+" "+c.name);}
 function parseEmoji(markup){if(typeof markup!=="string")return undefined;const m=markup.trim().match(/^<(a?):([A-Za-z0-9_]+):(\d+)>$/);if(!m)return undefined;const emoji={id:m[3],name:m[2]};if(m[1]==="a")emoji.animated=true;return emoji;}
