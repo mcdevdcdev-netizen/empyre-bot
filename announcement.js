@@ -61,6 +61,25 @@ async function prefix(message, args, E, em) {
   settings[message.guild.id] = cfg; save();
   return reply("Announcement settings saved successfully.");
 }
+
+async function quickSend(message, args, em) {
+  if (!canManage(message.member)) return message.reply({ embeds: [em("You need Manage Server permission.", "ZOYA • ANNOUNCEMENT")], allowedMentions: { repliedUser: false } });
+  const parts = String(args || "").split("|").map(x => x.trim());
+  if (parts.length < 3 || !parts[0] || !parts[1] || !parts[2]) {
+    return message.reply({ embeds: [em("Usage: `!ann red | TITLE | DESCRIPTION` (also supports blue, green, purple, orange, gold, black, white, or a HEX colour).", "ZOYA • ANNOUNCEMENT")], allowedMentions: { repliedUser: false } });
+  }
+  const colors = { red:"ED4245", blue:"3498DB", green:"2ECC71", purple:"8B5CF6", orange:"E67E22", gold:"F1C40F", black:"23272A", white:"FFFFFF", yellow:"F1C40F", pink:"EB459E", teal:"1ABC9C" };
+  const raw = parts.shift().replace(/^#/, "").toLowerCase();
+  const color = (colors[raw] || raw).toUpperCase();
+  if (!/^[0-9A-F]{6}$/.test(color)) return message.reply({ embeds: [em("Unknown colour. Use a supported colour name or six-digit HEX.", "ZOYA • ANNOUNCEMENT")], allowedMentions: { repliedUser: false } });
+  const title = parts.shift(), description = parts.join(" | ");
+  const cfg = { ...config(message.guild.id), color, title, description };
+  const channel = cfg.channelId ? await message.guild.channels.fetch(cfg.channelId).catch(() => null) : message.channel;
+  if (!channel || !channel.isTextBased() || !channel.isSendable()) return message.reply({ embeds: [em("Announcement channel is unavailable. Set it with !announcement channel #channel or run !ann in a text channel.", "ZOYA • ANNOUNCEMENT")], allowedMentions: { repliedUser: false } });
+  await channel.send({ embeds: [makeEmbed(cfg)], allowedMentions: { users: [], roles: [], everyone: false } });
+  return message.reply({ embeds: [em("Announcement sent to <#" + channel.id + ">.", "ZOYA • ANNOUNCEMENT")], allowedMentions: { repliedUser: false } });
+}
+
 async function interaction(i, E, em) {
   if (!i.guild) return i.reply({ content: "This command only works inside a server.", ephemeral: true });
   if (!i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild) && !i.memberPermissions?.has(PermissionsBitField.Flags.Administrator))
@@ -83,4 +102,4 @@ async function interaction(i, E, em) {
   settings[i.guild.id] = cfg; save();
   return i.reply({ embeds: [em("Announcement settings saved successfully.", "ZOYA • ANNOUNCEMENT")], ephemeral: true });
 }
-module.exports = { slash, prefix, interaction };
+module.exports = { slash, prefix, interaction, quickSend };
