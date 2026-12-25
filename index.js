@@ -100,7 +100,7 @@ client.on("interactionCreate", async interaction => {
   } catch (error) {
     console.error("[ZOYA] /ping failed:", error);
     const errorEmbed = makeEmbed(
-      "❌ Ping check could not be completed. Please try again.",
+      "<:red_x:1581997772964499490> Ping check could not be completed. Please try again.",
       "ZOYA BOT • ERROR"
     );
     if (interaction.deferred) {
