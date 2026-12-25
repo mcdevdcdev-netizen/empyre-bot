@@ -196,6 +196,27 @@ async function logsSlash(interaction, action, em) {
   if (action === "status") return reply("<a:config:1581298831260254241> **LOGS STATUS**\nStatus: " + (cfg.logs.enabled ? "ON" : "OFF") + "\nConfigured channels: " + Object.keys(cfg.logs.channels || {}).length + "/7");
   return reply("Choose setup, on, off or status.");
 }
+
+async function verifySlash(interaction, action, roleOption, em) {
+  const perms = interaction.memberPermissions;
+  if (!perms?.has(PermissionsBitField.Flags.ManageGuild) && !perms?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ embeds: [em("You need Manage Server permission.", "ZOYA • SECURITY")], ephemeral: true });
+  const cfg = guildCfg(interaction.guild.id).verify;
+  if (action === "off") { cfg.enabled = false; save(); return interaction.reply({ embeds: [em("Verification is now OFF.", "ZOYA • SECURITY")], ephemeral: true }); }
+  if (action === "role") {
+    const role = roleOption;
+    if (!role || role.id === interaction.guild.id) return interaction.reply({ embeds: [em("Select a valid verification role.", "ZOYA • SECURITY")], ephemeral: true });
+    cfg.roleId = role.id; save();
+    return interaction.reply({ embeds: [em("Verification role saved: <@&" + role.id + ">.", "ZOYA • SECURITY")], ephemeral: true });
+  }
+  if (action === "setup" || action === "panel") {
+    await interaction.deferReply({ ephemeral: true });
+    cfg.enabled = true; cfg.channelId = interaction.channelId; save();
+    await sendPanel(interaction.channel);
+    return interaction.editReply({ embeds: [em("Verification panel posted. Configure the role with **/verify role**.", "ZOYA • SECURITY")] });
+  }
+  return interaction.reply({ embeds: [em("Choose setup, panel, role or off.", "ZOYA • SECURITY")], ephemeral: true });
+}
+
 async function handleInteraction(i) {
   if (!i.isButton() || i.customId !== "zoya_verify") return false;
   if (!i.guild) { await i.reply({ content: "Use this button inside a server.", ephemeral: true }); return true; }
@@ -210,4 +231,4 @@ async function handleInteraction(i) {
   catch (e) { console.error("[ZOYA] Verification role assignment failed:", e); await i.reply({ content: "I could not assign the role. Please check my Manage Roles permission and role hierarchy.", ephemeral: true }); }
   return true;
 }
-module.exports = { attach, prefix, logsSlash, handleInteraction };
+module.exports = { attach, prefix, logsSlash, verifySlash, handleInteraction };
