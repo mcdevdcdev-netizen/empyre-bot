@@ -115,7 +115,7 @@ async function setupLogs(message, cfg, reply) {
   cfg.logs.channelId = channels.messages;
   cfg.logs.enabled = true;
   save();
-  return reply("<a:config:1581298831260254241> **LOGS SETUP COMPLETE**\n<:green_check:1581300414131867777> Created/reused **" + category.name + "**\n<:green_check:1581300414131867777> Message logs\n<:green_check:1581300414131867777> Member logs\n<:green_check:1581300414131867777> Server logs\n\n<a:online:1581298615928885379> Logging is now ON.\nUse **!logs off** to pause or **!logs on** to resume.");
+  return reply("<a:config:1581298831260254241> **LOGS SETUP COMPLETE**\n<:green_check:1581300414131867777> Created/reused **" + category.name + "**\n<:green_check:1581300414131867777> SERVER LOGS\n<:green_check:1581300414131867777> MESSAGE LOGS\n<:green_check:1581300414131867777> VOICE LOGS\n<:green_check:1581300414131867777> MOD LOGS\n<:green_check:1581300414131867777> BOT LOGS\n<:green_check:1581300414131867777> JOIN LEAVE LOGS\n<:green_check:1581300414131867777> INVITE LOGS\n\n<a:online:1581298615928885379> Logging is now ON.\nUse **!logs off** to pause or **!logs on** to resume.");
 }
 function panelEmbed() { return makeEmbed("Press the button below to verify and receive the server verification role.", "SERVER VERIFICATION"); }
 async function sendPanel(channel) {
@@ -155,7 +155,7 @@ async function prefix(message, args, em) {
       return reply("Verification panel posted. Set its role with !verify role @role if you have not already.");
     }
   }
-  return reply("<:caze_wrench:1581597032752087101> **LOGS COMMANDS**\n`!logs setup` • `!logs on` • `!logs off`\n`/logs setup` • `/logs on` • `/logs off`\n\n<:amethyst:1581300245575372811> **VERIFICATION**\n`!verify setup` • `!verify panel` • `!verify role @role` • `!verify off`");
+  return reply("<:caze_wrench:1581597032752087101> **LOGS COMMANDS**\n`!logs setup` • `!logs on` • `!logs off` • `!logs status`\n`/logs setup` • `/logs on` • `/logs off` • `/logs status`\n\n<:amethyst:1581300245575372811> **VERIFICATION**\n`!verify setup` • `!verify panel` • `!verify role @role` • `!verify off`");
 }
 async function logsSlash(interaction, action, em) {
   const perms = interaction.memberPermissions;
