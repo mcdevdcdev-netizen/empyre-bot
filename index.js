@@ -54,13 +54,13 @@ async function getPingEmbed() {
 
   const gatewayPing = connected ? `${Math.round(client.ws.ping)}ms` : "Unavailable";
 
-  // Use standard Unicode emoji so no custom-server emoji permissions or IDs are needed.
+  // Use only the user's supplied Discord custom emojis.
   const description = [
-    `${online ? "🤖" : "⛔"} **Bot:** ${online ? "Online" : "Offline"}`,
-    `${connected ? "🔌" : "❌"} **Connection:** ${connected ? "Connected" : "Disconnected"}`,
-    `${serviceRunning ? "⚙️" : "🛑"} **Service:** ${serviceRunning ? "Running" : "Stopped"}`,
-    `📡 **Ping:** ${gatewayPing}`,
-    `🌐 **API Latency:** ${apiLatency}`
+    `<:alex_gamer:1581300368078278717> **Bot:** ${online ? "<a:online:1581298615928885379> Online" : "<a:offline:1581298590016344134> Offline"}`,
+    `<a:config:1581298831260254241> **Connection:** ${connected ? "<:ms_statusup:1581298354539733153> Connected" : "<a:offline:1581298590016344134> Disconnected"}`,
+    `<:crystal:1581299669210767541> **Service:** ${serviceRunning ? "<a:online:1581298615928885379> Running" : "<a:offline:1581298590016344134> Stopped"}`,
+    `<a:cpu2:1581597384532688908> **Gateway Ping:** ${gatewayPing}`,
+    `<:caze_wrench:1581597032752087101> **API Latency:** ${apiLatency}`
   ].join("\n");
 
   return makeEmbed(description, "ZOYA BOT • PING");
