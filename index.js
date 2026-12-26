@@ -107,6 +107,7 @@ vcAfk.attach(client);
 moderationTools.attach(client);
 utilityTools.attach(client);
 aiChat.attach(client);
+ticketSystem.attach(client,aiChat);
 liveStatus.attach(client);
 client.on("ready",()=>inviteTracking.onReady(client));
 client.on("guildCreate",inviteTracking.onGuildCreate);
