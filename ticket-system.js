@@ -1,105 +1,29 @@
-const {ChannelType,PermissionFlagsBits,EmbedBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle,SlashCommandBuilder}=require("discord.js");
-
-const slash=new SlashCommandBuilder()
- .setName("ticket")
- .setDescription("Create and manage private support tickets.")
- .setDMPermission(false)
- .addSubcommand(s=>s.setName("setup").setDescription("Post the support ticket panel in this channel."))
- .addSubcommand(s=>s.setName("panel").setDescription("Post another support ticket panel here."))
- .addSubcommand(s=>s.setName("claim").setDescription("Claim the current ticket."))
- .addSubcommand(s=>s.setName("close").setDescription("Close the current ticket."));
-
-const color=0x8B5CF6;
-const makePanel=()=>({
- embeds:[new EmbedBuilder().setColor(color).setTitle("ZOYA BOT • SUPPORT CENTER").setDescription("Need help? Press **Create Ticket** below to open a private support channel.\n\nOur staff will assist you as soon as possible.").setFooter({text:"ZOYA BOT • Ticket Support"})],
- components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("zoya_ticket_create").setLabel("Create Ticket").setStyle(ButtonStyle.Primary))]
-});
-const error=(msg)=>new EmbedBuilder().setColor(0xED4245).setDescription(msg);
-const isStaff=m=>m.permissions.has(PermissionFlagsBits.ManageChannels)||m.permissions.has(PermissionFlagsBits.Administrator);
-async function createTicket(guild,user){
- const existing=guild.channels.cache.find(c=>c.type===ChannelType.GuildText&&c.topic?.includes("ZOYA_TICKET_OWNER:"+user.id));
- if(existing)return existing;
- let category=guild.channels.cache.find(c=>c.type===ChannelType.GuildCategory&&c.name.toLowerCase()==="tickets");
- if(!category)category=await guild.channels.create({name:"Tickets",type:ChannelType.GuildCategory,reason:"ZOYA ticket system setup"});
- const channel=await guild.channels.create({
-  name:("ticket-"+user.username).toLowerCase().replace(/[^a-z0-9-]/g,"").slice(0,80)||"ticket",
-  type:ChannelType.GuildText,parent:category.id,
-  topic:"ZOYA_TICKET_OWNER:"+user.id,
-  permissionOverwrites:[
-   {id:guild.roles.everyone.id,deny:[PermissionFlagsBits.ViewChannel]},
-   {id:user.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.AttachFiles]},
-   {id:guild.members.me.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.ManageChannels,PermissionFlagsBits.ManageMessages]}
-  ],reason:"Support ticket created by "+user.tag
- });
- const row=new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId("zoya_ticket_claim").setLabel("Claim").setStyle(ButtonStyle.Success),
-  new ButtonBuilder().setCustomId("zoya_ticket_close").setLabel("Close Ticket").setStyle(ButtonStyle.Danger)
- );
- await channel.send({content:user.toString(),embeds:[new EmbedBuilder().setColor(color).setTitle("SUPPORT TICKET").setDescription("Hello "+user.toString()+"! Please describe your issue.\n\nA staff member will be with you shortly.").setFooter({text:"ZOYA BOT • Private Support"})],components:[row],allowedMentions:{users:[user.id]}});
- return channel;
-}
-async function closeTicket(channel,actor){
- if(!channel?.topic?.includes("ZOYA_TICKET_OWNER:"))return false;
- await channel.send({embeds:[new EmbedBuilder().setColor(0xED4245).setDescription("Ticket closed by "+actor.toString()+". This channel will be deleted in 5 seconds.")]});
- setTimeout(()=>channel.delete("ZOYA support ticket closed").catch(()=>{}),5000);
- return true;
-}
-async function handleButton(i){
- if(!i.isButton()||!i.customId.startsWith("zoya_ticket_"))return false;
- if(i.customId==="zoya_ticket_create"){
-  await i.deferReply({ephemeral:true});
-  try{const channel=await createTicket(i.guild,i.user);await i.editReply({content:"Your ticket is ready: "+channel.toString()});}
-  catch(e){console.error("[ZOYA] Ticket creation failed:",e);await i.editReply({content:"Could not create your ticket. Please check my Manage Channels permission."});}
-  return true;
- }
- if(i.customId==="zoya_ticket_claim"){
-  if(!isStaff(i.member))return i.reply({content:"Only staff with Manage Channels permission can claim tickets.",ephemeral:true});
-  if(!i.channel.topic?.includes("ZOYA_TICKET_OWNER:"))return i.reply({content:"This is not a ZOYA ticket channel.",ephemeral:true});
-  await i.reply({embeds:[new EmbedBuilder().setColor(color).setDescription("Ticket claimed by "+i.user.toString()+".")]});
-  return true;
- }
- if(i.customId==="zoya_ticket_close"){
-  const ownerId=i.channel.topic?.match(/ZOYA_TICKET_OWNER:(\d+)/)?.[1];
-  if(i.user.id!==ownerId&&!isStaff(i.member))return i.reply({content:"Only the ticket owner or staff can close this ticket.",ephemeral:true});
-  await i.deferReply();
-  await closeTicket(i.channel,i.user);
-  return true;
- }
- return false;
-}
-async function run(interaction,sub){
- const ch=interaction.channel;
- if(sub==="setup"||sub==="panel"){
-  if(!isStaff(interaction.member))return interaction.reply({content:"You need Manage Channels permission to set up tickets.",ephemeral:true});
-  await interaction.reply(makePanel());return;
- }
- if(sub==="claim"){
-  if(!isStaff(interaction.member))return interaction.reply({content:"You need Manage Channels permission to claim tickets.",ephemeral:true});
-  if(!ch.topic?.includes("ZOYA_TICKET_OWNER:"))return interaction.reply({content:"This is not a ZOYA ticket channel.",ephemeral:true});
-  return interaction.reply({embeds:[new EmbedBuilder().setColor(color).setDescription("Ticket claimed by "+interaction.user.toString()+".")]});
- }
- if(sub==="close"){
-  const ownerId=ch.topic?.match(/ZOYA_TICKET_OWNER:(\d+)/)?.[1];
-  if(!ownerId)return interaction.reply({content:"This is not a ZOYA ticket channel.",ephemeral:true});
-  if(interaction.user.id!==ownerId&&!isStaff(interaction.member))return interaction.reply({content:"Only the ticket owner or staff can close this ticket.",ephemeral:true});
-  await interaction.deferReply();await closeTicket(ch,interaction.user);
- }
-}
-async function prefix(message,args){
- const sub=(args.trim().split(/\s+/)[0]||"").toLowerCase();
- if(!isStaff(message.member)&&["setup","panel"].includes(sub))return message.reply({embeds:[error("You need **Manage Channels** permission to set up tickets.")]});
- if(sub==="setup"||sub==="panel")return message.reply(makePanel());
- if(sub==="claim"){
-  if(!isStaff(message.member))return message.reply({embeds:[error("You need **Manage Channels** permission to claim tickets.")]});
-  if(!message.channel.topic?.includes("ZOYA_TICKET_OWNER:"))return message.reply({embeds:[error("This is not a ZOYA ticket channel.")]});
-  return message.reply({embeds:[new EmbedBuilder().setColor(color).setDescription("Ticket claimed by "+message.author.toString()+".")]});
- }
- if(sub==="close"){
-  const ownerId=message.channel.topic?.match(/ZOYA_TICKET_OWNER:(\d+)/)?.[1];
-  if(!ownerId)return message.reply({embeds:[error("This is not a ZOYA ticket channel.")]});
-  if(message.author.id!==ownerId&&!isStaff(message.member))return message.reply({embeds:[error("Only the ticket owner or staff can close this ticket.")]});
-  return closeTicket(message.channel,message.author);
- }
- return message.reply({embeds:[error("Usage: `!ticket setup`, `!ticket claim`, or `!ticket close`.")]});
-}
-module.exports={slash,run,prefix,handleButton};
+const fs=require("node:fs"),path=require("node:path");
+const {ChannelType,PermissionFlagsBits,EmbedBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle,StringSelectMenuBuilder,SlashCommandBuilder}=require("discord.js");
+const STORE=path.join(process.env.DATA_DIR||process.cwd(),"ticket-settings.json"),configs=new Map();
+const DEFAULT={title:"ZOYA SUPPORT CENTER",description:"**Welcome to ZOYA Support!**\n\nNeed help with a purchase, staff application, bot support, or another issue? Create a ticket and our support team will guide you.\n\n**How to get started**\n1. Press **Create Ticket** below.\n2. Select the category that best matches your issue.\n3. Describe your issue in your private ticket.\n\n**Your ticket is private** — only you and authorized support staff can view it.",button:"Create Ticket",footer:"ZOYA BOT • Ticket Support",color:"8B5CF6",categories:["General Support","Premium Support","Staff Application","Bot Support","Other"],staffRoleId:null,categoryId:null,aiEnabled:true};
+try{const d=JSON.parse(fs.readFileSync(STORE,"utf8"));for(const [k,v] of Object.entries(d))configs.set(k,{...DEFAULT,...v});}catch{}
+const cfg=id=>{if(!configs.has(id))configs.set(id,{...DEFAULT,categories:[...DEFAULT.categories]});return configs.get(id);};
+function save(){try{fs.mkdirSync(path.dirname(STORE),{recursive:true});fs.writeFileSync(STORE,JSON.stringify(Object.fromEntries(configs),null,2));}catch(e){console.error("[ZOYA TICKET] Save failed:",e.message);}}
+const col=c=>/^[0-9a-f]{6}$/i.test(c||"")?parseInt(c,16):0x8B5CF6;
+const isStaff=(m,c)=>m?.permissions?.has(PermissionFlagsBits.ManageChannels)||m?.permissions?.has(PermissionFlagsBits.Administrator)||!!(c.staffRoleId&&m?.roles?.cache?.has(c.staffRoleId));
+const err=s=>new EmbedBuilder().setColor(0xED4245).setDescription(s),good=s=>new EmbedBuilder().setColor(0x57F287).setDescription(s);
+const slash=new SlashCommandBuilder().setName("ticket").setDescription("Configure and manage private support tickets.").setDMPermission(false)
+.addSubcommand(s=>s.setName("setup").setDescription("Post the support panel here."))
+.addSubcommand(s=>s.setName("panel").setDescription("Post the support panel here."))
+.addSubcommand(s=>s.setName("claim").setDescription("Claim this ticket."))
+.addSubcommand(s=>s.setName("close").setDescription("Close this ticket."))
+.addSubcommand(s=>s.setName("customize").setDescription("Customize the support panel.").addStringOption(o=>o.setName("title").setDescription("Panel title").setMaxLength(100)).addStringOption(o=>o.setName("description").setDescription("Panel description").setMaxLength(3500)).addStringOption(o=>o.setName("button").setDescription("Button label").setMaxLength(80)).addStringOption(o=>o.setName("footer").setDescription("Footer text").setMaxLength(200)).addStringOption(o=>o.setName("color").setDescription("Hex color without #").setMaxLength(6)))
+.addSubcommand(s=>s.setName("category-add").setDescription("Add a ticket category.").addStringOption(o=>o.setName("name").setDescription("Category name").setRequired(true).setMaxLength(80)))
+.addSubcommand(s=>s.setName("category-remove").setDescription("Remove a ticket category.").addStringOption(o=>o.setName("name").setDescription("Category name").setRequired(true).setMaxLength(80)))
+.addSubcommand(s=>s.setName("role").setDescription("Set the support staff role.").addRoleOption(o=>o.setName("role").setDescription("Support role").setRequired(true)))
+.addSubcommand(s=>s.setName("settings").setDescription("View ticket settings."));
+function panel(g){const c=cfg(g.id);return {embeds:[new EmbedBuilder().setColor(col(c.color)).setTitle(c.title).setDescription(c.description).setFooter({text:c.footer}).setTimestamp()],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("zoya_ticket_create").setLabel(c.button).setStyle(ButtonStyle.Primary))]};}
+function categoryMenu(g){const c=cfg(g.id);return [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("zoya_ticket_category").setPlaceholder("Choose a support category").addOptions(c.categories.slice(0,25).map((n,i)=>({label:n.slice(0,100),value:String(i),description:("Open a private "+n+" ticket").slice(0,100)}))))];}
+async function createTicket(g,u,category){const c=cfg(g.id);const old=g.channels.cache.find(x=>x.type===ChannelType.GuildText&&x.topic?.includes("ZOYA_TICKET_OWNER:"+u.id));if(old)return old;let parent=c.categoryId?g.channels.cache.get(c.categoryId):null;if(parent?.type!==ChannelType.GuildCategory)parent=null;if(!parent)parent=g.channels.cache.find(x=>x.type===ChannelType.GuildCategory&&x.name.toLowerCase()==="tickets");if(!parent)parent=await g.channels.create({name:"Tickets",type:ChannelType.GuildCategory,reason:"Support ticket setup"});const slug=(category||"support").toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,22);const perms=[{id:g.roles.everyone.id,deny:[PermissionFlagsBits.ViewChannel]},{id:u.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.AttachFiles]},{id:g.members.me.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.ManageChannels,PermissionFlagsBits.ManageMessages]}];if(c.staffRoleId)perms.push({id:c.staffRoleId,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory]});const ch=await g.channels.create({name:(slug+"-"+u.username).toLowerCase().replace(/[^a-z0-9-]/g,"").slice(0,90),type:ChannelType.GuildText,parent:parent.id,topic:"ZOYA_TICKET_OWNER:"+u.id+" | CATEGORY:"+category,permissionOverwrites:perms,reason:"Support ticket opened"});const buttons=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("zoya_ticket_claim").setLabel("Claim Ticket").setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId("zoya_ticket_close").setLabel("Close Ticket").setStyle(ButtonStyle.Danger));await ch.send({content:u.toString(),embeds:[new EmbedBuilder().setColor(col(c.color)).setTitle(category+" • SUPPORT TICKET").setDescription("Hello "+u.toString()+"!\n\nPlease describe your issue in detail. A support team member will assist you shortly.").addFields({name:"Ticket owner",value:u.toString(),inline:true},{name:"Category",value:category,inline:true}).setFooter({text:c.footer}).setTimestamp()],components:[buttons],allowedMentions:{users:[u.id]}});return ch;}
+async function closeTicket(ch,actor){if(!ch?.topic?.includes("ZOYA_TICKET_OWNER:"))return false;await ch.send({embeds:[new EmbedBuilder().setColor(0xED4245).setDescription("Ticket closed by "+actor.toString()+". This channel will be deleted in 5 seconds.").setTimestamp()]});setTimeout(()=>ch.delete("Support ticket closed").catch(()=>{}),5000);return true;}
+async function handleButton(i){if(!i.isButton()||!i.customId.startsWith("zoya_ticket_"))return false;if(i.customId==="zoya_ticket_create"){await i.reply({content:"Choose the category for your support ticket:",components:categoryMenu(i.guild),ephemeral:true});return true;}const c=cfg(i.guild.id);if(i.customId==="zoya_ticket_claim"){if(!isStaff(i.member,c))return i.reply({content:"Only authorized support staff can claim tickets.",ephemeral:true});if(!i.channel.topic?.includes("ZOYA_TICKET_OWNER:"))return i.reply({content:"This is not a support ticket.",ephemeral:true});await i.reply({embeds:[good("Ticket claimed by "+i.user.toString()+".")]});return true;}if(i.customId==="zoya_ticket_close"){const owner=i.channel.topic?.match(/ZOYA_TICKET_OWNER:(\d+)/)?.[1];if(i.user.id!==owner&&!isStaff(i.member,c))return i.reply({content:"Only the ticket owner or authorized staff can close this ticket.",ephemeral:true});await i.deferReply();await closeTicket(i.channel,i.user);return true;}return false;}
+async function handleSelect(i){if(!i.isStringSelectMenu()||i.customId!=="zoya_ticket_category")return false;const name=cfg(i.guild.id).categories[Number(i.values[0])];if(!name)return i.reply({content:"That category is no longer available. Please try again.",ephemeral:true});await i.deferReply({ephemeral:true});try{const ch=await createTicket(i.guild,i.user,name);await i.editReply({content:"Your private ticket is ready: "+ch.toString()});}catch(e){console.error("[ZOYA TICKET] Creation failed:",e);await i.editReply({content:"Could not create your ticket. Check the bot's Manage Channels permission and role position."});}return true;}
+async function run(i,sub){const c=cfg(i.guild.id),admin=isStaff(i.member,c),reply=p=>i.reply(p);if(["setup","panel","customize","category-add","category-remove","role"].includes(sub)&&!admin)return reply({content:"Manage Channels permission or the configured support role is required.",ephemeral:true});if(sub==="setup"||sub==="panel")return reply(panel(i.guild));if(sub==="customize"){for(const k of ["title","description","button","footer","color"]){const v=i.options.getString(k);if(v!==null)c[k]=v;}if(c.color&&!/^[0-9a-f]{6}$/i.test(c.color))return reply({content:"Color must be a six-character hex value without #.",ephemeral:true});save();return reply({embeds:[good("Panel settings saved. Run /ticket panel to post the updated panel.")],ephemeral:true});}if(sub==="category-add"){const n=i.options.getString("name").trim();if(c.categories.length>=25)return reply({content:"The menu supports up to 25 categories.",ephemeral:true});if(c.categories.some(x=>x.toLowerCase()===n.toLowerCase()))return reply({content:"That category already exists.",ephemeral:true});c.categories.push(n);save();return reply({embeds:[good("Added category: "+n)],ephemeral:true});}if(sub==="category-remove"){const n=i.options.getString("name");c.categories=c.categories.filter(x=>x.toLowerCase()!==n.toLowerCase());if(!c.categories.length)c.categories=["General Support"];save();return reply({embeds:[good("Category removed if it existed: "+n)],ephemeral:true});}if(sub==="role"){c.staffRoleId=i.options.getRole("role").id;save();return reply({embeds:[good("Support staff role updated.")],ephemeral:true});}if(sub==="settings")return reply({embeds:[new EmbedBuilder().setColor(col(c.color)).setTitle("Ticket Settings").setDescription("**Panel:** "+c.title+"\n**Categories:** "+c.categories.join(", ")+"\n**Staff role:** "+(c.staffRoleId?"<@&"+c.staffRoleId+">":"Manage Channels permission"))],ephemeral:true});if(sub==="claim"){if(!admin)return reply({content:"Only authorized staff can claim tickets.",ephemeral:true});if(!i.channel.topic?.includes("ZOYA_TICKET_OWNER:"))return reply({content:"This is not a support ticket.",ephemeral:true});return reply({embeds:[good("Ticket claimed by "+i.user.toString()+".")]});}if(sub==="close"){const owner=i.channel.topic?.match(/ZOYA_TICKET_OWNER:(\d+)/)?.[1];if(!owner)return reply({content:"This is not a support ticket.",ephemeral:true});if(i.user.id!==owner&&!admin)return reply({content:"Only the owner or authorized staff can close this ticket.",ephemeral:true});await i.deferReply();return closeTicket(i.channel,i.user);}}
+async function prefix(m,args){const c=cfg(m.guild.id),p=args.trim().split(/\s+/),sub=(p.shift()||"").toLowerCase(),arg=p.join(" "),admin=isStaff(m.member,c),send=e=>m.reply({embeds:[e],allowedMentions:{parse:[]}});if(["setup","panel","customize","category-add","category-remove","role"].includes(sub)&&!admin)return send(err("Manage Channels permission or configured support role is required."));if(sub==="setup"||sub==="panel")return m.reply(panel(m.guild));if(sub==="customize"){const [key,...v]=arg.split("|"),value=v.join("|").trim(),k=(key||"").toLowerCase();if(!["title","description","button","footer","color"].includes(k)||!value)return send(err("Use !ticket customize title|Your title (or description, button, footer, color)."));if(k==="color"&&!/^[0-9a-f]{6}$/i.test(value))return send(err("Use a six-character hex color without #."));c[k]=value;save();return send(good("Updated panel "+k+". Run !ticket panel to post it."));}if(sub==="category-add"){if(!arg||c.categories.length>=25)return send(err("Provide a category name; maximum is 25."));c.categories.push(arg);save();return send(good("Added category: "+arg));}if(sub==="category-remove"){c.categories=c.categories.filter(x=>x.toLowerCase()!==arg.toLowerCase());if(!c.categories.length)c.categories=["General Support"];save();return send(good("Removed category if it existed: "+arg));}if(sub==="role"){const r=m.mentions.roles.first();if(!r)return send(err("Mention a role: !ticket role @Support"));c.staffRoleId=r.id;save();return send(good("Support staff role updated."));}if(sub==="settings")return send(good("**Panel:** "+c.title+"\n**Categories:** "+c.categories.join(", ")+"\n**Staff role:** "+(c.staffRoleId?"<@&"+c.staffRoleId+">":"Manage Channels permission")));if(sub==="claim"){if(!admin||!m.channel.topic?.includes("ZOYA_TICKET_OWNER:"))return send(err("Only authorized staff can claim a support ticket."));return send(good("Ticket claimed by "+m.author.toString()+"."));}if(sub==="close"){const owner=m.channel.topic?.match(/ZOYA_TICKET_OWNER:(\d+)/)?.[1];if(!owner||m.author.id!==owner&&!admin)return send(err("Only the ticket owner or authorized staff can close this ticket."));return closeTicket(m.channel,m.author);}return send(err("Commands: !ticket setup, panel, customize, category-add, category-remove, role, settings, claim, close."));}
+module.exports={slash,run,prefix,handleButton,handleSelect};
