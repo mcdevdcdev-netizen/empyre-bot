@@ -165,7 +165,8 @@ client.on("messageCreate",async m=>{
  if(m.author.bot||!m.guild)return;
  const raw=m.content.trim(),cmd=raw.split(/\s+/)[0].toLowerCase();
  try{
-  if(cmd==="!reset"){await handleServerReset(m,raw);return;}\n  if(cmd==="!vcafk"){await vcAfk.prefix(m,raw.slice(6));return;}
+  if(cmd==="!reset"){await handleServerReset(m,raw);return;}
+  if(cmd==="!vcafk"){await vcAfk.prefix(m,raw.slice(6));return;}
   if(cmd==="!status"){await liveStatus.prefix(m,raw.slice(7));return;}
   if(cmd==="!ticket"){await ticketSystem.prefix(m,raw.slice(7));return;}
   if(cmd==="!ai"){await aiChat.prefix(m,raw.slice(3));return;}
