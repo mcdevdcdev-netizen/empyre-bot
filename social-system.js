@@ -4,6 +4,7 @@ const FILE=process.env.SOCIAL_DATA_FILE||path.join(process.env.RAILWAY_VOLUME_MO
 const E={love:"<:amethyst:1581300245575372811>",ok:"<:green_check:1581300414131867779>",no:"<:red_x:1581997772964499490>",gem:"<:crystal:1581299669210767541>",rank:"<:1stplace:1581299164925665381>"};
 let db={guilds:{},pending:{}};
 try{if(fs.existsSync(FILE))db=JSON.parse(fs.readFileSync(FILE,"utf8"))||db;}catch(e){console.error("[ZOYA] Social load:",e.message);}
+db.guilds||={};db.pending||={};
 function save(){try{fs.mkdirSync(path.dirname(FILE),{recursive:true});fs.writeFileSync(FILE,JSON.stringify(db,null,2));}catch(e){console.error("[ZOYA] Social save:",e.message);}}
 function gd(id){db.guilds[id]||={marriages:{},friends:{},rep:{}};return db.guilds[id];}
 function em(title,desc){return new EmbedBuilder().setColor(0xD946EF).setTitle(title).setDescription(desc).setFooter({text:"ZOYA BOT • Social"}).setTimestamp();}
