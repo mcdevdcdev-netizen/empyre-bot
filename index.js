@@ -118,7 +118,7 @@ client.on("guildMemberAdd",inviteTracking.onJoin);
 client.on("guildMemberRemove",inviteTracking.onLeave);
 const pendingServerResets = new Map();
 async function handleServerReset(m, raw) {
- const args=raw.trim().split(/\\s+/).slice(1).map(x=>x.toLowerCase());
+ const args=raw.trim().split(/\s+/).slice(1).map(x=>x.toLowerCase());
  if(!args.length)return false;
  if(m.author.id!==m.guild.ownerId){
   await m.reply({embeds:[em(E.cross+" Only this Discord server's owner can use this command.","SERVER OWNER ONLY")],allowedMentions:{repliedUser:false}});
