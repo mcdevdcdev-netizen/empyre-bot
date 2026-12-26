@@ -103,6 +103,28 @@ async function prefix(m,args){const parts=args.trim().split(/\s+/),sub=(parts.sh
  if(["on","off","status","channel","exclude","allow","personality","cooldown","reset"].includes(sub))return execute(m.guild,m.member,sub,o,reply);
  return reply({content:message("**Commands**\n`!ai on` • `!ai off` • `!ai status`\n`!ai ask <question>`\n`!ai channel #channel` • `!ai exclude #channel` • `!ai allow #channel`\n`!ai personality <style>` • `!ai cooldown <3-60>` • `!ai reset`")});
 }
-async function onMessage(m){if(m.author.bot||!m.guild)return;const c=cfg(m.guild.id);if(!c.enabled||m.content.startsWith("!")||m.content.startsWith("/")||m.content.startsWith("<@"))return;if(c.excluded.includes(m.channelId))return;if(c.channels.length&&!c.channels.includes(m.channelId))return;const r=await ask(m.guild.id,m.author.id,m.channelId,m.content);if(r.cooldown)return;await m.channel.send({content:message(r.error||r.answer,r.error?"error":"bot"),allowedMentions:{parse:[]},reply:{messageReference:m.id,failIfNotExists:false}}).catch(e=>console.error("[ZOYA AI] Send failed:",e.message));}
+async function onMessage(m){
+ if(m.author.bot||!m.guild||!m.content)return;
+ if(m.content.startsWith("!")||m.content.startsWith("/")||m.content.startsWith("<@"))return;
+ const skill=aiSkills.findBestSkill(m.guild.id,m.content);
+ if(skill){
+  const key="skill:"+m.guild.id+":"+m.author.id;
+  const now=Date.now(),last=cooldowns.get(key)||0;
+  if(now-last<2500)return;
+  cooldowns.set(key,now);
+  return m.channel.send({
+   content:message("**"+skill.name+"**\\n"+String(skill.prompt).slice(0,1800)),
+   allowedMentions:{parse:[]},
+   reply:{messageReference:m.id,failIfNotExists:false}
+  }).catch(e=>console.error("[ZOYA AI SKILLS] Send failed:",e.message));
+ }
+ const c=cfg(m.guild.id);
+ if(!c.enabled)return;
+ if(c.excluded.includes(m.channelId))return;
+ if(c.channels.length&&!c.channels.includes(m.channelId))return;
+ const r=await ask(m.guild.id,m.author.id,m.channelId,m.content);
+ if(r.cooldown)return;
+ await m.channel.send({content:message(r.error||r.answer,r.error?"error":"bot"),allowedMentions:{parse:[]},reply:{messageReference:m.id,failIfNotExists:false}}).catch(e=>console.error("[ZOYA AI] Send failed:",e.message));
+}
 function attach(client){client.on("messageCreate",onMessage);}
 module.exports={slash,interaction,prefix,attach,ask};
