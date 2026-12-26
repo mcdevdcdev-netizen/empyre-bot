@@ -113,7 +113,7 @@ async function onMessage(m){
   if(now-last<2500)return;
   cooldowns.set(key,now);
   return m.channel.send({
-   content:message("**"+skill.name+"**\\n"+String(skill.prompt).slice(0,1800)),
+   content:message("**"+skill.name+"**\n"+String(skill.prompt).slice(0,1800)),
    allowedMentions:{parse:[]},
    reply:{messageReference:m.id,failIfNotExists:false}
   }).catch(e=>console.error("[ZOYA AI SKILLS] Send failed:",e.message));
