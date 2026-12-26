@@ -70,7 +70,7 @@ C.push({
 });
 
 const utilityCategory = C.find(category => category.name === "Utility & extras");
-if (utilityCategory) utilityCategory.cmd = both(["calc","8ball","ship","color","boosters","servericon","serverbanner","servercreated","roleinfo","channelinfo","permissions","snipe","editsnipe"]);
+if (utilityCategory) utilityCategory.cmd = both(["calc","8ball","color","boosters","servericon","serverbanner","servercreated","roleinfo","channelinfo","permissions","snipe","editsnipe"]);
 const HIDDEN_HELP_COMMANDS = new Set(["!announcement","/announcement","!announcement setup","/announcement setup","!announcement channel","/announcement channel","!announcement embed","/announcement embed","!announcement preview","/announcement preview","!announcement reset","/announcement reset","/logs channel","/logs messages","/logs edits","/logs deletes","/logs joins","/logs leaves","/logs roles","/logs voice","/logs moderation","/logs server","/staffrole set","/modrole set","/adminrole set","/verify setup","/verify on","/verify off","/verify panel","/verify role","/verify logs","/verify reset","/backup create","/backup load","/backup list","/backup delete","/backup info","/backup schedule","/backup settings"])
 for (const category of C) category.cmd = category.cmd.filter(command => !HIDDEN_HELP_COMMANDS.has(command));
 const moderationCategory = C.find(category => category.name === "Moderation");
@@ -183,7 +183,7 @@ client.on("messageCreate",async m=>{
   if(cmd==="!ticket"){await ticketSystem.prefix(m,raw.slice(7));return;}
   if(cmd==="!ai"){await aiChat.prefix(m,raw.slice(3));return;}
   if(cmd==="!giveaway"){await giveaways.handleGiveawayCommand(m,client);return;}
-  if(["!calc","!8ball","!ship","!color","!boosters","!servericon","!serverbanner","!servercreated","!roleinfo","!channelinfo","!permissions","!snipe","!editsnipe"].includes(cmd)){await utilityTools.prefix(m,raw.slice(1));return;}
+  if(["!calc","!8ball","!color","!boosters","!servericon","!serverbanner","!servercreated","!roleinfo","!channelinfo","!permissions","!snipe","!editsnipe"].includes(cmd)){await utilityTools.prefix(m,raw.slice(1));return;}
   if(["!ban","!unban","!kick","!timeout","!untimeout","!warn","!warnings","!purge","!lock","!unlock","!slowmode","!automod","!antinuke","!antiraid","!modlogs","!modhistory"].includes(cmd)){await moderationTools.prefix(m,raw.slice(1));return;}
   if(cmd==="!ann"||cmd==="!logs"||cmd==="!verify"||cmd==="!welcome"){
    if(cmd==="!ann")await announcement.quickSend(m,raw.slice(4).trim(),em);
