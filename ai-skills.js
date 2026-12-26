@@ -67,6 +67,40 @@ function remove(guildId, name) {
   if (!save()) return { error: "Could not update persistent skill storage." };
   return { name: existing, count: Object.keys(skills).length };
 }
+
+function normalizeText(value) {
+  return String(value || "").toLowerCase().normalize("NFKD")
+    .replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9\\s]/g, " ")
+    .replace(/\\b(ramk|raank)\\b/g, "rank").replace(/\\b(fre|freee)\\b/g, "free")
+    .replace(/\\s+/g, " ").trim();
+}
+function editDistance(a, b) {
+  const row = Array.from({length:b.length+1}, (_,i)=>i);
+  for (let i=1;i<=a.length;i++) {
+    let prev=row[0]; row[0]=i;
+    for(let j=1;j<=b.length;j++){const old=row[j];row[j]=Math.min(row[j]+1,row[j-1]+1,prev+(a[i-1]===b[j-1]?0:1));prev=old;}
+  }
+  return row[b.length];
+}
+function findBestSkill(guildId, message) {
+  const query=normalizeText(message);
+  if(!query || query.length<3) return null;
+  const qTokens=query.split(" ").filter(w=>w.length>2);
+  let best=null, bestScore=0;
+  for(const [name,item] of Object.entries(skillsFor(guildId))) {
+    const title=normalizeText(name), tokens=title.split(" ").filter(w=>w.length>2);
+    if(!tokens.length) continue;
+    let hits=0;
+    for(const t of tokens) {
+      if(qTokens.some(q=>q===t || (Math.min(q.length,t.length)>=4 && editDistance(q,t)<=1))) hits++;
+    }
+    const phrase=query.includes(title) || title.includes(query);
+    const score=phrase?1:(hits/tokens.length)*0.85 + (tokens.some(t=>qTokens.includes(t))?0.1:0);
+    if(score>bestScore){bestScore=score;best={name,prompt:item.prompt,score};}
+  }
+  return bestScore>=0.55?best:null;
+}
+
 function getSkillContext(guildId) {
   const entries = Object.entries(skillsFor(guildId)).slice(0, 40);
   if (!entries.length) return "";
@@ -152,4 +186,4 @@ async function skillPrefix(m, raw, reply) {
   }
 }
 
-module.exports = { slash, add, remove, getSkillContext, skillInteraction, skillPrefix };
+module.exports = { slash, add, remove, getSkillContext, findBestSkill, skillInteraction, skillPrefix };
