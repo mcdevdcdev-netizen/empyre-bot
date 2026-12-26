@@ -99,4 +99,4 @@ async function prefix(m,args){const parts=args.trim().split(/\s+/),sub=(parts.sh
 }
 async function onMessage(m){if(m.author.bot||!m.guild)return;const c=cfg(m.guild.id);if(!c.enabled||m.content.startsWith("!")||m.content.startsWith("/")||m.content.startsWith("<@"))return;if(c.excluded.includes(m.channelId))return;if(c.channels.length&&!c.channels.includes(m.channelId))return;const r=await ask(m.guild.id,m.author.id,m.channelId,m.content);if(r.cooldown)return;await m.channel.send({content:message(r.error||r.answer,r.error?"error":"bot"),allowedMentions:{parse:[]},reply:{messageReference:m.id,failIfNotExists:false}}).catch(e=>console.error("[ZOYA AI] Send failed:",e.message));}
 function attach(client){client.on("messageCreate",onMessage);}
-module.exports={slash,interaction,prefix,attach};
+module.exports={slash,interaction,prefix,attach,ask};
