@@ -5,7 +5,6 @@ const em=(s,t)=>new EmbedBuilder().setColor(0x8B5CF6).setTitle(t||"ZOYA BOT • 
 const slash=[
 new SlashCommandBuilder().setName("calc").setDescription("Calculate an expression").addStringOption(o=>o.setName("expression").setDescription("Example: (10+5)*2").setRequired(true)),
 new SlashCommandBuilder().setName("8ball").setDescription("Ask the magic 8-ball").addStringOption(o=>o.setName("question").setDescription("Your question").setRequired(true)),
-new SlashCommandBuilder().setName("ship").setDescription("Check member compatibility").addUserOption(o=>o.setName("user1").setDescription("First member").setRequired(true)).addUserOption(o=>o.setName("user2").setDescription("Second member").setRequired(true)),
 new SlashCommandBuilder().setName("color").setDescription("Preview a HEX colour").addStringOption(o=>o.setName("hex").setDescription("#8B5CF6").setRequired(true)),
 new SlashCommandBuilder().setName("boosters").setDescription("List server boosters"),
 new SlashCommandBuilder().setName("servericon").setDescription("Show server icon"),
