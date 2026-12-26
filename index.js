@@ -60,7 +60,7 @@ C.push({
   "welcome on","welcome off","welcome channel #channel","welcome title","welcome desc","welcome image","welcome color","welcome footer","welcome avatar on/off","welcome preview","welcome test","welcome status","welcome setup","welcome reset",
   "verify setup","verify panel","verify role @role","verify off",
   "logs setup","logs on","logs off","logs status",
-  "ticket setup","ticket panel","ticket customize","ticket welcome","ticket category-add","ticket category-remove","ticket role","ticket logs","ticket ai","ticket max-open","ticket add","ticket remove","ticket rename","ticket settings","ticket claim","ticket close"
+  "ticket setup","ticket panel","ticket customize","ticket welcome","ticket category-add","ticket category-remove","ticket role","ticket logs","ticket max-open","ticket add","ticket remove","ticket rename","ticket settings","ticket claim","ticket close"
  ])
 });
 
