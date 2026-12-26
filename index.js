@@ -116,11 +116,56 @@ client.on("inviteCreate",inviteTracking.onInviteCreate);
 client.on("inviteDelete",inviteTracking.onInviteDelete);
 client.on("guildMemberAdd",inviteTracking.onJoin);
 client.on("guildMemberRemove",inviteTracking.onLeave);
+const pendingServerResets = new Map();
+async function handleServerReset(m, raw) {
+ const args=raw.trim().split(/\\s+/).slice(1).map(x=>x.toLowerCase());
+ if(!args.length)return false;
+ if(m.author.id!==m.guild.ownerId){
+  await m.reply({embeds:[em(E.cross+" Only this Discord server's owner can use this command.","SERVER OWNER ONLY")],allowedMentions:{repliedUser:false}});
+  return true;
+ }
+ if(args[0]==="cancel"){
+  pendingServerResets.delete(m.guild.id);
+  await m.reply({embeds:[em(E.check+" Server reset cancelled.","RESET CANCELLED")],allowedMentions:{repliedUser:false}});
+  return true;
+ }
+ if(args[0]==="all" && args.length===1){
+  pendingServerResets.set(m.guild.id,{ownerId:m.author.id,expiresAt:Date.now()+30000});
+  await m.reply({embeds:[em("This will permanently delete **all channels, categories, and removable roles** in this server.\n\nTo continue within 30 seconds, type:\n\n`!reset confirm DELETE`\n\nType `!reset cancel` to cancel.","CONFIRM SERVER RESET")],allowedMentions:{repliedUser:false}});
+  return true;
+ }
+ if(args[0]==="confirm" && args[1]==="delete" && args.length===2){
+  const pending=pendingServerResets.get(m.guild.id);
+  if(!pending||pending.ownerId!==m.author.id||Date.now()>pending.expiresAt){
+   pendingServerResets.delete(m.guild.id);
+   await m.reply({embeds:[em(E.cross+" No active reset confirmation. Run `!reset all` first.","RESET EXPIRED")],allowedMentions:{repliedUser:false}});
+   return true;
+  }
+  pendingServerResets.delete(m.guild.id);
+  const me=m.guild.members.me;
+  if(!me||!me.permissions.has("ManageChannels")||!me.permissions.has("ManageRoles")){
+   await m.reply({embeds:[em(E.cross+" I need **Manage Channels** and **Manage Roles** permissions to perform this reset.","MISSING PERMISSIONS")],allowedMentions:{repliedUser:false}});
+   return true;
+  }
+  await m.reply({embeds:[em("Confirmed by the server owner. Deleting channels and removable roles now...","SERVER RESET STARTED")],allowedMentions:{repliedUser:false}});
+  await new Promise(resolve=>setTimeout(resolve,1500));
+  const channels=await m.guild.channels.fetch().catch(()=>m.guild.channels.cache);
+  const channelResults=await Promise.allSettled([...channels.values()].map(ch=>ch.delete("Server owner confirmed !reset all")));
+  const roles=await m.guild.roles.fetch().catch(()=>m.guild.roles.cache);
+  const roleResults=await Promise.allSettled([...roles.values()].filter(role=>role.id!==m.guild.id&&!role.managed&&role.editable).map(role=>role.delete("Server owner confirmed !reset all")));
+  const deletedChannels=channelResults.filter(x=>x.status==="fulfilled").length;
+  const deletedRoles=roleResults.filter(x=>x.status==="fulfilled").length;
+  console.log("[ZOYA] Server reset completed for "+m.guild.id+": "+deletedChannels+" channels, "+deletedRoles+" roles deleted.");
+  return true;
+ }
+ await m.reply({embeds:[em("Usage: `!reset all`, then `!reset confirm DELETE`\nCancel with `!reset cancel`.","RESET HELP")],allowedMentions:{repliedUser:false}});
+ return true;
+}
 client.on("messageCreate",async m=>{
  if(m.author.bot||!m.guild)return;
  const raw=m.content.trim(),cmd=raw.split(/\s+/)[0].toLowerCase();
  try{
-  if(cmd==="!vcafk"){await vcAfk.prefix(m,raw.slice(6));return;}
+  if(cmd==="!reset"){await handleServerReset(m,raw);return;}\n  if(cmd==="!vcafk"){await vcAfk.prefix(m,raw.slice(6));return;}
   if(cmd==="!status"){await liveStatus.prefix(m,raw.slice(7));return;}
   if(cmd==="!ticket"){await ticketSystem.prefix(m,raw.slice(7));return;}
   if(cmd==="!ai"){await aiChat.prefix(m,raw.slice(3));return;}
