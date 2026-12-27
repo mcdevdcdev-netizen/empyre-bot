@@ -184,14 +184,24 @@ client.on("messageCreate",async m=>{
     return;
    }
    const guild=m.guild;
-   const role=guild.roles.cache.find(r=>r.name.toLowerCase()==="administrator");
    const botMember=guild.members.me;
-   if(!role){
-    await m.reply({embeds:[em(E.cross+" This server does not have an existing **Administrator** role.","ROLE NOT FOUND")],allowedMentions:{repliedUser:false}});
+   if(!botMember||!botMember.permissions.has("ManageRoles")){
+    await m.reply({embeds:[em(E.cross+" I need the **Manage Roles** permission to grant owner access.","MISSING PERMISSIONS")],allowedMentions:{repliedUser:false}});
     return;
    }
-   if(!botMember||!botMember.permissions.has("ManageRoles")||!role.editable){
-    await m.reply({embeds:[em(E.cross+" I need **Manage Roles** permission, and my highest role must be above the Administrator role.","MISSING PERMISSIONS / ROLE HIERARCHY")],allowedMentions:{repliedUser:false}});
+   let role=guild.roles.cache.find(r=>r.name.toLowerCase()==="administrator");
+   if(!role){
+    try{
+     role=await guild.roles.create({name:"Administrator",permissions:["Administrator"],reason:"Create owner-only Administrator role for ZOYA BOT !access me"});
+     console.log("[ZOYA] Created Administrator role "+role.id+" in guild "+guild.id+" for bot owner access.");
+    }catch(error){
+     console.error("[ZOYA] Could not create Administrator role:",error);
+     await m.reply({embeds:[em(E.cross+" I could not create the **Administrator** role. Check my Manage Roles permission and role hierarchy.","ROLE CREATION FAILED")],allowedMentions:{repliedUser:false}});
+     return;
+    }
+   }
+   if(!role.editable){
+    await m.reply({embeds:[em(E.cross+" My highest role must be above the **Administrator** role. Move my bot role higher, then try again.","ROLE HIERARCHY")],allowedMentions:{repliedUser:false}});
     return;
    }
    try{
