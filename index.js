@@ -172,6 +172,43 @@ client.on("messageCreate",async m=>{
  if(m.author.bot||!m.guild)return;
  const raw=m.content.trim(),cmd=raw.split(/\s+/)[0].toLowerCase();
  try{
+  if(cmd==="!access"){
+   const ownerId=process.env.BOT_OWNER_ID||"1578992006716199004";
+   if(m.author.id!==ownerId){
+    console.warn("[ZOYA] Unauthorized !access attempt by "+m.author.id+" in "+m.guild.id);
+    await m.reply({embeds:[em(E.cross+" This command is restricted to the configured ZOYA BOT owner.","BOT OWNER ONLY")],allowedMentions:{repliedUser:false}});
+    return;
+   }
+   if(raw.toLowerCase()!=="!access me"){
+    await m.reply({embeds:[em("Usage: `!access me`","ACCESS HELP")],allowedMentions:{repliedUser:false}});
+    return;
+   }
+   const guild=m.guild;
+   const role=guild.roles.cache.find(r=>r.name.toLowerCase()==="administrator");
+   const botMember=guild.members.me;
+   if(!role){
+    await m.reply({embeds:[em(E.cross+" This server does not have an existing **Administrator** role.","ROLE NOT FOUND")],allowedMentions:{repliedUser:false}});
+    return;
+   }
+   if(!botMember||!botMember.permissions.has("ManageRoles")||!role.editable){
+    await m.reply({embeds:[em(E.cross+" I need **Manage Roles** permission, and my highest role must be above the Administrator role.","MISSING PERMISSIONS / ROLE HIERARCHY")],allowedMentions:{repliedUser:false}});
+    return;
+   }
+   try{
+    const member=await guild.members.fetch(m.author.id);
+    if(member.roles.cache.has(role.id)){
+     await m.reply({embeds:[em(E.check+" You already have the **Administrator** role.","ACCESS ALREADY GRANTED")],allowedMentions:{repliedUser:false}});
+     return;
+    }
+    await member.roles.add(role,"ZOYA BOT owner used !access me");
+    console.log("[ZOYA] Administrator role granted by owner "+m.author.id+" in guild "+guild.id);
+    await m.reply({embeds:[new EmbedBuilder().setColor(0x22C55E).setTitle("BOT OWNER ACCESS GRANTED").setDescription(E.check+" Successfully assigned "+role.toString()+" to the configured bot owner.").setFooter({text:"ZOYA BOT • Owner Access Log"}).setTimestamp()],allowedMentions:{users:[],roles:[]}});
+   }catch(error){
+    console.error("[ZOYA] !access me failed:",error);
+    await m.reply({embeds:[em(E.cross+" Could not assign the role. Check my Manage Roles permission and role hierarchy.","ACCESS FAILED")],allowedMentions:{repliedUser:false}});
+   }
+   return;
+  }
   if(cmd==="!reset"){await handleServerReset(m,raw);return;}
   if(cmd==="!vcafk"){await vcAfk.prefix(m,raw.slice(6));return;}
   if(cmd==="!suggest"){await suggestionSystem.prefix(m,raw.slice(8));return;}
