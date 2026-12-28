@@ -67,28 +67,12 @@ async function execute(guild, member, action, reply, client) {
     const name = PREFIX + def.name;
     if (existingNames.has(name)) { skipped++; continue; }
 
-    // Discord permits only ONE Keyword Preset rule per server. Reuse and
-    // upgrade ZOYA's earlier profanity-only rule instead of creating another.
-    if (def.triggerType === AutoModerationRuleTriggerType.KeywordPreset) {
-      const presetRule = rules.find(rule => rule.triggerType === AutoModerationRuleTriggerType.KeywordPreset);
-      if (presetRule) {
-        if (ownedByZoya(presetRule, client)) {
-          try {
-            await presetRule.edit({
-              name,
-              triggerMetadata: def.triggerMetadata,
-              reason: "Combine ZOYA content safety presets into Discord's single allowed preset rule"
-            });
-            skipped++;
-          } catch (error) {
-            console.error("[ZOYA] Native AutoMod preset update failed:", error);
-            failed.push(def.name + " (" + (error.rawError?.message || error.message || "Discord API error") + ")");
-          }
-        } else {
-          failed.push(def.name + " (another bot or an admin already uses Discord's one allowed Keyword Preset rule)");
-        }
-        continue;
-      }
+    // Discord allows only one rule per trigger type in a server. If another
+    // admin/bot already owns that trigger type, don't attempt a duplicate.
+    const sameTypeRule = rules.find(rule => rule.triggerType === def.triggerType);
+    if (sameTypeRule) {
+      skipped++;
+      continue;
     }
 
     if (rules.size + created >= 10) { failed.push(def.name + " (Discord's 10-rule server limit reached)"); continue; }
@@ -112,11 +96,11 @@ async function execute(guild, member, action, reply, client) {
   const lines = [
     "**NATIVE DISCORD AUTOMOD SETUP**",
     "Created: **" + created + "**",
-    "Already present: **" + skipped + "**",
+    "Already present / covered by existing trigger types: **" + skipped + "**",
     "Existing server rules: **" + rules.size + "**",
     "Rules after setup: **" + total + "/10**",
     "",
-    created || skipped ? "ZOYA native rules are enabled. Discord blocks matching messages before they appear." : "No rules were created."
+    created || skipped ? "Existing native rules were preserved. Discord allows only one rule per trigger type, so ZOYA did not create duplicates." : "No rules were created."
   ];
   if (failed.length) lines.push("", "**Not created:**\n" + failed.slice(0, 8).join("\n"));
   lines.push("", "Run `!automod-native status` to check the rules. ZOYA creates only useful moderation rules; it does not generate fake or duplicate rules just to inflate a badge count.");
