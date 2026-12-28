@@ -108,6 +108,7 @@ async function prefix(message, raw, client) {
 async function interaction(i, client) {
   const action = i.options.getSubcommand();
   await i.deferReply({ ephemeral: true });
-  return execute(i.guild, i.member, action, text => i.editReply({ embeds: [embed(text)] }), client);
+  const member = await i.guild.members.fetch(i.user.id).catch(() => null);
+  return execute(i.guild, member, action, text => i.editReply({ embeds: [embed(text)] }), client);
 }
 module.exports = { slash, prefix, interaction };
