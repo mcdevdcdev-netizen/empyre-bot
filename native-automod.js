@@ -21,9 +21,7 @@ const slash = new SlashCommandBuilder()
 const definitions = [
   { key: "spam", name: "Spam", triggerType: AutoModerationRuleTriggerType.Spam, triggerMetadata: {}, message: "Please do not send spam." },
   { key: "mentions", name: "Mass mentions", triggerType: AutoModerationRuleTriggerType.MentionSpam, triggerMetadata: { mentionTotalLimit: 5 }, message: "Too many mentions in one message." },
-  { key: "profanity", name: "Profanity filter", triggerType: AutoModerationRuleTriggerType.KeywordPreset, triggerMetadata: { presets: [AutoModerationRuleKeywordPresetType.Profanity] }, message: "This message was blocked by the server profanity filter." },
-  { key: "sexual", name: "Sexual content filter", triggerType: AutoModerationRuleTriggerType.KeywordPreset, triggerMetadata: { presets: [AutoModerationRuleKeywordPresetType.SexualContent] }, message: "This message was blocked by the server content filter." },
-  { key: "slurs", name: "Slur filter", triggerType: AutoModerationRuleTriggerType.KeywordPreset, triggerMetadata: { presets: [AutoModerationRuleKeywordPresetType.Slurs] }, message: "This message was blocked by the server safety filter." },
+  { key: "content-safety", name: "Content safety filter", triggerType: AutoModerationRuleTriggerType.KeywordPreset, triggerMetadata: { presets: [AutoModerationRuleKeywordPresetType.Profanity, AutoModerationRuleKeywordPresetType.SexualContent, AutoModerationRuleKeywordPresetType.Slurs] }, message: "This message was blocked by the server content safety filter." },
   { key: "invites", name: "Discord invite links", triggerType: AutoModerationRuleTriggerType.Keyword, triggerMetadata: { keywordFilter: ["discord.gg/", "discord.com/invite/", "discordapp.com/invite/"] }, message: "Discord invite links are not allowed here." },
   { key: "scam-bait", name: "Common gift scams", triggerType: AutoModerationRuleTriggerType.Keyword, triggerMetadata: { keywordFilter: ["free nitro", "nitro gift", "steam gift"] }, message: "This message matched a common gift-scam phrase." }
 ];
@@ -64,11 +62,35 @@ async function execute(guild, member, action, reply, client) {
 
   if (action !== "setup") return reply("Usage: `!automod-native setup`, `status` or `clear`.");
   const existingNames = new Set(rules.filter(rule => ownedByZoya(rule, client)).map(rule => rule.name));
-  const availableSlots = Math.max(0, 10 - rules.size);
   let created = 0, skipped = 0, failed = [];
   for (const def of definitions) {
     const name = PREFIX + def.name;
     if (existingNames.has(name)) { skipped++; continue; }
+
+    // Discord permits only ONE Keyword Preset rule per server. Reuse and
+    // upgrade ZOYA's earlier profanity-only rule instead of creating another.
+    if (def.triggerType === AutoModerationRuleTriggerType.KeywordPreset) {
+      const presetRule = rules.find(rule => rule.triggerType === AutoModerationRuleTriggerType.KeywordPreset);
+      if (presetRule) {
+        if (ownedByZoya(presetRule, client)) {
+          try {
+            await presetRule.edit({
+              name,
+              triggerMetadata: def.triggerMetadata,
+              reason: "Combine ZOYA content safety presets into Discord's single allowed preset rule"
+            });
+            skipped++;
+          } catch (error) {
+            console.error("[ZOYA] Native AutoMod preset update failed:", error);
+            failed.push(def.name + " (" + (error.rawError?.message || error.message || "Discord API error") + ")");
+          }
+        } else {
+          failed.push(def.name + " (another bot or an admin already uses Discord's one allowed Keyword Preset rule)");
+        }
+        continue;
+      }
+    }
+
     if (rules.size + created >= 10) { failed.push(def.name + " (Discord's 10-rule server limit reached)"); continue; }
     try {
       await guild.autoModerationRules.create({
