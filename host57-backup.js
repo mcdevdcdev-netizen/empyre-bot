@@ -129,7 +129,7 @@ async function handle(message, raw, em, E) {
 
   await message.channel.send({
     embeds: [em(
-      E.check + " HOST57 restore finished.\n**Categories:** " + categoryCount + "/9\n**Channels:** " + channelCount + "/30\n**Delete failures:** " + deleteFailures + "\n**Create failures:** " + createFailures + "\n**Roles:** Preserved.",
+      E.check + " HOST57 restore finished.\n**Categories:** " + categoryCount + "/9\n**Channels:** " + channelCount + "/29\n**Delete failures:** " + deleteFailures + "\n**Create failures:** " + createFailures + "\n**Roles:** Preserved.",
       "HOST57 BACKUP RESULT"
     )],
     allowedMentions: { parse: [] }
