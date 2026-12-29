@@ -18,6 +18,7 @@ const birthdaySystem=require("./birthday-system");
 const socialSystem=require("./social-system");
 const host55Backup=require("./host55-backup");
 const host56Backup=require("./host56-backup");
+const host57Backup=require("./host57-backup");
 const token=process.env.DISCORD_TOKEN;if(!token){console.error("[ZOYA] Missing DISCORD_TOKEN");process.exit(1);}
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildInvites,GatewayIntentBits.GuildMessages,GatewayIntentBits.GuildVoiceStates,GatewayIntentBits.GuildModeration,GatewayIntentBits.MessageContent],partials:[Partials.Message,Partials.Channel,Partials.User,Partials.GuildMember]});
 const rest=new REST({version:"10"}).setToken(token);
@@ -222,7 +223,7 @@ client.on("messageCreate",async m=>{
    }
    return;
   }
-  if(cmd==="!backup"){if(raw.trim().toLowerCase()==="!backup load host56")await host56Backup.handle(m,raw,em,E);else await host55Backup.handle(m,raw,em,E);return;}
+  if(cmd==="!backup"){const backupRaw=raw.trim().toLowerCase();if(backupRaw==="!backup load host56")await host56Backup.handle(m,raw,em,E);else if(backupRaw==="!backup host57")await host57Backup.handle(m,raw,em,E);else await host55Backup.handle(m,raw,em,E);return;}
   if(cmd==="!reset"){await handleServerReset(m,raw);return;}
   if(cmd==="!vcafk"){await vcAfk.prefix(m,raw.slice(6));return;}
   if(cmd==="!suggest"){await suggestionSystem.prefix(m,raw.slice(8));return;}
