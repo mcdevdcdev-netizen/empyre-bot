@@ -61,7 +61,7 @@ const GROUPS = [
 ];
 
 async function handle(message, raw, em, E) {
-  if (raw.trim().toLowerCase() !== "!backup load 67") {
+  if (!["!backup load 67", "!backup load host67"].includes(raw.trim().toLowerCase())) {
     await message.reply({
       embeds: [em("Usage: `!backup load 67`", "BACKUP HELP")],
       allowedMentions: { parse: [] }
