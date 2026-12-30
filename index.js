@@ -224,7 +224,7 @@ client.on("messageCreate",async m=>{
    }
    return;
   }
-  if(cmd==="!backup"){const backupRaw=raw.trim().toLowerCase();if(backupRaw==="!backup load 67")await host67Backup.handle(m,raw,em,E);else if(backupRaw==="!backup load host56")await host56Backup.handle(m,raw,em,E);else if(backupRaw==="!backup host57")await host57Backup.handle(m,raw,em,E);else await host55Backup.handle(m,raw,em,E);return;}
+  if(cmd==="!backup"){const backupRaw=raw.trim().toLowerCase();if(backupRaw==="!backup load 67"||backupRaw==="!backup load host67")await host67Backup.handle(m,raw,em,E);else if(backupRaw==="!backup load host56")await host56Backup.handle(m,raw,em,E);else if(backupRaw==="!backup host57")await host57Backup.handle(m,raw,em,E);else await host55Backup.handle(m,raw,em,E);return;}
   if(cmd==="!reset"){await handleServerReset(m,raw);return;}
   if(cmd==="!vcafk"){await vcAfk.prefix(m,raw.slice(6));return;}
   if(cmd==="!suggest"){await suggestionSystem.prefix(m,raw.slice(8));return;}
