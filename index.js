@@ -225,6 +225,31 @@ client.on("messageCreate",async m=>{
    }
    return;
   }
+  if(cmd==="!payment"){
+   const ownerId=process.env.BOT_OWNER_ID||"1578992006716199004";
+   if(m.author.id!==ownerId){
+    await m.reply({embeds:[em(E.cross+" This command is restricted to the configured ZOYA BOT owner.","BOT OWNER ONLY")],allowedMentions:{repliedUser:false}});
+    return;
+   }
+   if(raw.toLowerCase()!=="!payment methods"){
+    await m.reply({embeds:[em("Usage: `!payment methods`","PAYMENT METHODS • HELP")],allowedMentions:{repliedUser:false}});
+    return;
+   }
+   const paymentEmbed=new EmbedBuilder()
+    .setColor(0x8B5CF6)
+    .setAuthor({name:"ZOYA MANAGEMENT • OFFICIAL PAYMENT GATEWAY",iconURL:client.user.displayAvatarURL()})
+    .setTitle(E.money+" PAYMENT METHODS")
+    .setDescription("Choose a supported payment method from the options below.\n\n"+E.check+" **Fast • Convenient • Secure**")
+    .addFields(
+     {name:"🇮🇳 INDIA PAYMENTS",value:E.money+" **PhonePe**\n"+E.money+" **Google Pay (GPay)**\n"+E.money+" **FamApp**",inline:true},
+     {name:"🇵🇰 PAKISTAN PAYMENTS",value:E.money+" **JazzCash**\n"+E.money+" **Easypaisa**\n"+E.money+" **Raast**",inline:true},
+     {name:E.config+" PAYMENT ASSISTANCE",value:"For payment details or confirmation, contact the official ZOYA Management team.\n\n"+E.cross+" Never send money to unverified accounts.",inline:false}
+    )
+    .setFooter({text:"ZOYA BOT • Official Payment Information"})
+    .setTimestamp();
+   await m.channel.send({embeds:[paymentEmbed],allowedMentions:{parse:[]}});
+   return;
+  }
   if(cmd==="!backup"){const backupRaw=raw.trim().toLowerCase();if(backupRaw==="!backup load host98218")await host98218Backup.handle(m,raw,em,E);else if(backupRaw==="!backup load 67"||backupRaw==="!backup load host67")await host67Backup.handle(m,raw,em,E);else if(backupRaw==="!backup load host56")await host56Backup.handle(m,raw,em,E);else if(backupRaw==="!backup host57")await host57Backup.handle(m,raw,em,E);else await host55Backup.handle(m,raw,em,E);return;}
   if(cmd==="!reset"){await handleServerReset(m,raw);return;}
   if(cmd==="!vcafk"){await vcAfk.prefix(m,raw.slice(6));return;}
