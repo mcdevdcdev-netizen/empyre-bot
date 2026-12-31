@@ -133,10 +133,10 @@ const pendingServerResets = new Map();
 async function handleServerReset(m, raw) {
  const args=raw.trim().split(/\s+/).slice(1).map(x=>x.toLowerCase());
  if(!args.length)return false;
- if(m.author.id!==m.guild.ownerId){
-  await m.reply({embeds:[em(E.cross+" Only this Discord server's owner can use this command.","SERVER OWNER ONLY")],allowedMentions:{repliedUser:false}});
-  return true;
- }
+ if(m.author.id!==m.guild.ownerId&&!m.member.permissions.has("Administrator")){
+   await m.reply({embeds:[em(E.cross+" Only the server owner or an administrator can use this command.","OWNER / ADMIN ONLY")],allowedMentions:{repliedUser:false}});
+   return true;
+  }
  if(args[0]==="cancel"){
   pendingServerResets.delete(m.guild.id);
   await m.reply({embeds:[em(E.check+" Server reset cancelled.","RESET CANCELLED")],allowedMentions:{repliedUser:false}});
@@ -144,7 +144,7 @@ async function handleServerReset(m, raw) {
  }
  if(args[0]==="all" && args.length===1){
   pendingServerResets.set(m.guild.id,{ownerId:m.author.id,expiresAt:Date.now()+30000});
-  await m.reply({embeds:[em("This will permanently delete **all channels, categories, and removable roles** in this server.\n\nTo continue within 30 seconds, type:\n\n`!reset confirm DELETE`\n\nType `!reset cancel` to cancel.","CONFIRM SERVER RESET")],allowedMentions:{repliedUser:false}});
+  await m.reply({embeds:[em("This will permanently delete **all channels, categories, and removable roles** in this server. Only the server owner or an administrator can start and confirm this reset.\n\nTo continue within 30 seconds, type:\n\n`!reset confirm DELETE`\n\nType `!reset cancel` to cancel.","CONFIRM SERVER RESET")],allowedMentions:{repliedUser:false}});
   return true;
  }
  if(args[0]==="confirm" && args[1]==="delete" && args.length===2){
@@ -160,12 +160,12 @@ async function handleServerReset(m, raw) {
    await m.reply({embeds:[em(E.cross+" I need **Manage Channels** and **Manage Roles** permissions to perform this reset.","MISSING PERMISSIONS")],allowedMentions:{repliedUser:false}});
    return true;
   }
-  await m.reply({embeds:[em("Confirmed by the server owner. Deleting channels and removable roles now...","SERVER RESET STARTED")],allowedMentions:{repliedUser:false}});
+  await m.reply({embeds:[em("Confirmed by an authorized owner/admin. Deleting channels and removable roles now...","SERVER RESET STARTED")],allowedMentions:{repliedUser:false}});
   await new Promise(resolve=>setTimeout(resolve,1500));
   const channels=await m.guild.channels.fetch().catch(()=>m.guild.channels.cache);
-  const channelResults=await Promise.allSettled([...channels.values()].map(ch=>ch.delete("Server owner confirmed !reset all")));
+  const channelResults=await Promise.allSettled([...channels.values()].map(ch=>ch.delete("Owner/admin confirmed !reset all")));
   const roles=await m.guild.roles.fetch().catch(()=>m.guild.roles.cache);
-  const roleResults=await Promise.allSettled([...roles.values()].filter(role=>role.id!==m.guild.id&&!role.managed&&role.editable).map(role=>role.delete("Server owner confirmed !reset all")));
+  const roleResults=await Promise.allSettled([...roles.values()].filter(role=>role.id!==m.guild.id&&!role.managed&&role.editable).map(role=>role.delete("Owner/admin confirmed !reset all")));
   const deletedChannels=channelResults.filter(x=>x.status==="fulfilled").length;
   const deletedRoles=roleResults.filter(x=>x.status==="fulfilled").length;
   console.log("[ZOYA] Server reset completed for "+m.guild.id+": "+deletedChannels+" channels, "+deletedRoles+" roles deleted.");
