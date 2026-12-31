@@ -59,9 +59,12 @@ async function handle(message, raw, em, E) {
     return;
   }
 
-  if (message.author.id !== message.guild.ownerId) {
+  const member = await message.guild.members.fetch(message.author.id).catch(() => null);
+  const isServerOwner = message.author.id === message.guild.ownerId;
+  const isAdministrator = Boolean(member?.permissions?.has("Administrator"));
+  if (!isServerOwner && !isAdministrator) {
     await message.reply({
-      embeds: [em(E.cross + " Only this server's owner can use this command.", "OWNER ONLY")],
+      embeds: [em(E.cross + " Only the server owner or a member with the Administrator permission can use this command.", "OWNER ONLY")],
       allowedMentions: { parse: [] }
     });
     return;
