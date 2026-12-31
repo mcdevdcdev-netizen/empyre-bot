@@ -133,8 +133,13 @@ const pendingServerResets = new Map();
 async function handleServerReset(m, raw) {
  const args=raw.trim().split(/\s+/).slice(1).map(x=>x.toLowerCase());
  if(!args.length)return false;
- if(m.author.id!==m.guild.ownerId&&!m.member.permissions.has("Administrator")){
-   await m.reply({embeds:[em(E.cross+" Only the server owner or an administrator can use this command.","OWNER / ADMIN ONLY")],allowedMentions:{repliedUser:false}});
+ let resetMember=m.member;
+ try { resetMember=await m.guild.members.fetch(m.author.id); } catch(error) { console.error("[ZOYA] Could not refresh reset member permissions:",error.message); }
+ const isServerOwner=m.author.id===m.guild.ownerId;
+ const isAdministrator=Boolean(resetMember?.permissions?.has("Administrator"));
+ if(!isServerOwner&&!isAdministrator){
+   console.log("[ZOYA] !reset denied for "+m.author.id+"; owner="+isServerOwner+"; administrator="+isAdministrator);
+   await m.reply({embeds:[em(E.cross+" This command is available to the **Server Owner** and members with the **Administrator** permission. You need the Administrator permission enabled for your account.","SERVER OWNER / ADMINISTRATOR ONLY")],allowedMentions:{repliedUser:false}});
    return true;
   }
  if(args[0]==="cancel"){
