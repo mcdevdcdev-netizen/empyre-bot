@@ -238,11 +238,11 @@ client.on("messageCreate",async m=>{
    const paymentEmbed=new EmbedBuilder()
     .setColor(0x8B5CF6)
     .setAuthor({name:"ZOYA MANAGEMENT • OFFICIAL PAYMENT GATEWAY",iconURL:client.user.displayAvatarURL()})
-    .setTitle(E.crystal+" PAYMENT METHODS")
+    .setTitle(E.money+" PAYMENT METHODS")
     .setDescription(E.announce+" **Official payment options**\n"+E.check+" Fast • Convenient • Secure")
     .addFields(
-     {name:E.crystal+" INDIA PAYMENTS",value:E.crystal+" **PhonePe**\n"+E.crystal+" **Google Pay (GPay)**\n"+E.crystal+" **FamApp**",inline:true},
-     {name:E.amethyst+" PAKISTAN PAYMENTS",value:E.amethyst+" **JazzCash**\n"+E.amethyst+" **Easypaisa**\n"+E.amethyst+" **Raast**",inline:true},
+     {name:E.crystal+" INDIA PAYMENTS",value:E.youtube+" **PhonePe**\n"+E.boost+" **Google Pay (GPay)**\n"+E.alex+" **FamApp**",inline:true},
+     {name:E.amethyst+" PAKISTAN PAYMENTS",value:E.ddos+" **JazzCash**\n"+E.mc+" **Easypaisa**\n"+E.sword+" **Raast**",inline:true},
      {name:E.config+" PAYMENT ASSISTANCE",value:"For payment details or confirmation, contact the official ZOYA Management team.\n\n"+E.cross+" Never send money to unverified accounts.",inline:false}
     )
     .setFooter({text:"ZOYA BOT • Official Payment Information"})
