@@ -238,7 +238,7 @@ client.on("messageCreate",async m=>{
    const paymentEmbed=new EmbedBuilder()
     .setColor(0x8B5CF6)
     .setAuthor({name:"ZOYA MANAGEMENT • OFFICIAL PAYMENT GATEWAY",iconURL:client.user.displayAvatarURL()})
-    .setTitle(E.money+" PAYMENT METHODS")
+    .setTitle(E.first+" PAYMENT METHODS")
     .setDescription(E.announce+" **Official payment options**\n"+E.check+" Fast • Convenient • Secure")
     .addFields(
      {name:E.crystal+" INDIA PAYMENTS",value:E.youtube+" **PhonePe**\n"+E.boost+" **Google Pay (GPay)**\n"+E.alex+" **FamApp**",inline:true},
