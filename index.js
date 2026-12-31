@@ -71,7 +71,7 @@ C.push({
   "welcome on","welcome off","welcome channel #channel","welcome title","welcome desc","welcome image","welcome color","welcome footer","welcome avatar on/off","welcome preview","welcome test","welcome status","welcome setup","welcome reset",
   "verify setup","verify panel","verify role @role","verify off",
   "logs setup","logs on","logs off","logs status",
-  "ticket setup","ticket default","ticket panel","ticket customize","ticket welcome","ticket category-add","ticket category-remove","ticket role","ticket logs","ticket max-open","ticket add","ticket remove","ticket rename","ticket settings","ticket claim","ticket close"
+  "ticket setup","ticket default","ticket panel","ticket customize","ticket welcome","ticket category-add","ticket category-remove","ticket role","ticket logs","ticket max-open","ticket add","ticket remove","ticket rename","ticket settings","ticket claim","ticket close","guideline"
  ])
 });
 
@@ -223,6 +223,32 @@ client.on("messageCreate",async m=>{
     console.error("[ZOYA] !access me failed:",error);
     await m.reply({embeds:[em(E.cross+" Could not assign the role. Check my Manage Roles permission and role hierarchy.","ACCESS FAILED")],allowedMentions:{repliedUser:false}});
    }
+   return;
+  }
+  if(cmd==="!guideline"){
+   if(!m.member.permissions.has("ManageGuild")&&!m.member.permissions.has("Administrator")){
+    await m.reply({embeds:[em(E.cross+" You need **Manage Server** permission to post the official guidelines.","PERMISSION REQUIRED")],allowedMentions:{repliedUser:false}});
+    return;
+   }
+   const guidelineEmbed=new EmbedBuilder()
+    .setColor(0x8B5CF6)
+    .setAuthor({name:"XAVRION CLOUD • OFFICIAL GUIDELINES",iconURL:client.user.displayAvatarURL()})
+    .setTitle(E.first+" COMMUNITY GUIDELINES")
+    .setDescription("Welcome to **XAVRION CLOUD**. These rules apply to every member. By participating in this server, you agree to follow them.")
+    .addFields(
+     {name:E.amethyst+" 01 • RESPECT & BEHAVIOUR",value:"• Respect every member and staff member.\n• No harassment, bullying, hate speech or threats.\n• Avoid drama, toxicity and unnecessary arguments.",inline:false},
+     {name:E.wrench+" 02 • SERVER CONDUCT",value:"• Use each channel for its intended purpose.\n• No spam, flooding, mass mentions or unauthorised promotion.\n• No NSFW, illegal or inappropriate content.",inline:false},
+     {name:E.ddos+" 03 • SECURITY & SAFETY",value:"• Never share passwords, tokens, API keys or private information.\n• No phishing, scams, malicious links or suspicious downloads.\n• Do not raid, exploit or disrupt the server. Report suspicious activity to staff.",inline:false},
+     {name:E.money+" 04 • PAYMENTS & TRANSACTIONS",value:"• Verify payment details with official management before paying.\n• Never trust unofficial payment requests.\n• Provide valid transaction proof when requested.\n• Follow the published payment and refund policies.",inline:false},
+     {name:E.config+" 05 • STAFF & SUPPORT",value:"• Follow instructions from authorised staff.\n• Do not repeatedly ping staff without a valid reason.\n• Give accurate information in support tickets.\n• Do not abuse or create duplicate tickets.",inline:false},
+     {name:E.crystal+" 06 • ADVERTISING",value:"• No unauthorised advertisements or invite links.\n• No unsolicited DMs or promotional messages.\n• Ask management before promoting any service.",inline:false},
+     {name:E.cross+" STRICTLY PROHIBITED",value:"Scamming, impersonation, exploiting, threats, malicious activity, raid attempts and deliberate disruption.",inline:false},
+     {name:E.check+" ENFORCEMENT",value:"Violations may result in a warning, message deletion, timeout, kick or permanent ban. Serious violations may lead to immediate action without prior warning.",inline:false}
+    )
+    .setFooter({text:"XAVRION CLOUD MANAGEMENT • Follow the rules and protect the community"})
+    .setTimestamp();
+   await m.channel.send({embeds:[guidelineEmbed],allowedMentions:{parse:[]}});
+   await m.reply({embeds:[em(E.check+" Official guidelines posted successfully in this channel.","GUIDELINES POSTED")],allowedMentions:{repliedUser:false}});
    return;
   }
   if(cmd==="!payment"){
